@@ -29,7 +29,7 @@ def main():
         page.wait_for_timeout(700)
         page.add_script_tag(content=BOT)
 
-        for floor in range(1, 13):
+        for floor in range(1, 14):  # DEV-005: +L13 gateArray (transferStation) for real-player DPS anchor
             page.evaluate(f"() => window.__game.start({5000 + floor})")
             page.wait_for_timeout(200)
             if floor > 1:

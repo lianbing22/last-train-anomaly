@@ -17,10 +17,10 @@ const BASE_STATS = {
 /* ==========================================================================
    Metro Anomaly pack — placeholder constants (DES-003 DEV-001).
    Numerical values are 0 / 1.0 / lead-decided only; DEV-002 (balance) tunes.
-   - gateArray: hp 180 / weak-window ×2.5 are lead decisions (6f479b62).
+   - gateArray: hp 1200 / weak-window ×2.5 are lead decisions (C2 / 6f479b62).
    - everything else is a structural placeholder.
    ========================================================================== */
-const METRO_GATE_HP = 180;            // lead 6f479b62: L13 static boss hp
+const METRO_GATE_HP = 1200;           // lead C2: L13 static boss hp (180→1200, onHit always-damageable)
 const METRO_GATE_WEAK_MULT = 2.5;     // lead 6f479b62: weak-spot damage multiplier
 const METRO_GATE_WEAK_INTERVAL = 4.0; // balance §5.2 / lead C3: weak window every 4s
 const METRO_GATE_WEAK_WINDOW = 2.0;   // balance §5.2: weak window lasts 2s
@@ -2122,7 +2122,7 @@ const ENEMY_DEFS = {
   },
 
   /* --- METRO BOSS: gateArray — L13 zero-transfer-station boss (isaac/mom/satan family).
-       noScale:true → hp stays at METRO_GATE_HP (180) regardless of level.
+       noScale:true → hp stays at METRO_GATE_HP (1200) regardless of level.
        Three phases by hp fraction; core is only vulnerable during a timer-driven
        weak window (every METRO_GATE_WEAK_INTERVAL, lasts METRO_GATE_WEAK_WINDOW). --- */
   gateArray: {

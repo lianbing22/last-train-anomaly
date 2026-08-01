@@ -20,7 +20,7 @@
 | 追加路线 | 新道具/敌人/Boss 一律在 `ITEMS` / `ENEMY_DEFS` / Boss 池**末尾追加**，不动现有 55 道具 / 11 普通敌人 / 13 Boss / 12 章节。 |
 | 道具 id 唯一 | 新 10 件 id 已与现有 55 件逐条核对（直接读 `js/items.js` 的 `ITEMS`）。 |
 | 命名统一（Lead §二） | ENEMY_DEFS key = `blackoutGuard`；draw 函数 = `drawMetroBlackoutGuard`（实现归 DEV-003）。 |
-| gateArray 缩放豁免（Lead §一） | `def.noScale:true`，hp=180 静态，**禁用 `1.28^(lv-1)`**（L13 专属单层 Boss）。noScale 分支代码归 DEV-001；DEV-002 只在 def 上标定 `noScale:true` + hp 数值。 |
+| gateArray 缩放豁免（Lead §一 / C2） | `def.noScale:true`，hp=1200 静态，**禁用 `1.28^(lv-1)`**（L13 专属单层 Boss）。noScale 分支代码归 DEV-001；DEV-002 只在 def 上标定 `noScale:true` + hp 数值（C2：180→1200）。 |
 | 不动缩放公式 | 若 bossfight 可杀性 <78%，调弱点倍率或 hp，**不动** `entities.js:1891` 的 `Math.pow(1.28, level-1)`。 |
 | 不改 CI / 美术 / AI 状态机 | art.js（归 DEV-003）、AI 状态机（归 DEV-001）、既有 draw 函数签名均禁动。 |
 
@@ -30,7 +30,7 @@
 - apply 后夹紧区间（`entities.js:62-66`）：fireRate `[0.9, 14]`、speed `[110, 380]`、range `[200, 1100]`、shotSpeed `[300, 1050]`、damage `[1, 90]`。
 - 眼泪伤害 = `stats.damage`；激光 = `stats.damage * 0.55`。
 - 普通敌人 hp 区间 3–22（fly 3 → vis 22）；Boss hp 区间 140–380（duke 140 → isaacBoss 380）。
-- Boss 缩放公式（`entities.js:1891`）：`def.hp * Math.pow(1.28, level-1)` → L13 处放大约 23.3×。gateArray 走 `noScale` 旁路，固定 180。
+- Boss 缩放公式（`entities.js:1891`）：`def.hp * Math.pow(1.28, level-1)` → L13 处放大约 23.3×。gateArray 走 `noScale` 旁路，固定 1200。
 - 掉落/商店：treasure 房基座必给道具；shop 第 2 层起，单价 `base = 5 + floor(level*0.8)`。
 - calibrate.py 标定逻辑：测 bot 每层 DPS → 推荐 Boss 血量 = `dps * TARGET`（TARGET 默认 26s）。
 
@@ -88,19 +88,19 @@
 
 ## 4. Boss：失控闸机阵列 `gateArray`（三阶段，L13 专属）
 
-**Lead 决策（6f479b62 §一）**：L13 零点换乘站专属 Boss（单层不跨层），hp=180 静态，`noScale:true` 豁免 `1.28^(lv-1)` 缩放。draw = `drawMetroGateArrayBoss`（DEV-003）。
+**Lead 决策（6f479b62 §一 / C2 裁定）**：L13 零点换乘站专属 Boss（单层不跨层），hp=1200 静态，`noScale:true` 豁免 `1.28^(lv-1)` 缩放。draw = `drawMetroGateArrayBoss`（DEV-003）。
 
 ### 4.1 总体数值
-- r=70（monstro 76），总 hp=180（静态），contact=2，flying=false，speed=0，居中。
-- **有效 hp≈144**：阶段三 60hp 在弱点窗口 ×2.5 下等效 24，总有效 120+24=144 < monstro(160)，保证早期可击杀。
+- r=70（monstro 76），总 hp=1200（静态），contact=2，flying=false，speed=0，居中。
+- **有效 hp = 字面 hp = 1200**（C2 订正 #d958d74c）：DEV-002 onHit 改「核心始终可伤 + 阶段三弱点窗口 ×2.5」后，前两阶段也吃满伤害，**实际有效 hp = 字面 hp**。C1「有效 hp≈144」基于旧 coreInvuln 机制（核心仅弱点窗口可伤）已失效。L13 收尾 Boss，25 件满载玩家 DPS≈85 → 战斗 ~12-14s，三阶段各 ~4-5s（gateCrush/ticketBarrage/corridorLock 均能展开）。
 
 ### 4.2 三阶段技能与切换阈值
 
 | 阶段 | hp 区间 | 阈值 | 技能 | 数值 |
 |---|---|---|---|---|
-| **一：闸门夹击** | 180 → 120 | 100%–66% | 两扇闸门周期合拢（地面预警区） | 合拢周期 2.2s；预警区 0.8s 后夹击；接触伤害 2；预警区 r=40 两侧 |
-| **二：票卡弹幕** | 120 → 60 | 66%–33% | 票卡扇形弹幕（密度须机器人可躲） | 每 1.6s 一波 `fireFan(n=5, spread=0.35, spd=150, dmg=1, r=8)` |
-| **三：通道封锁 + 核心弱点** | 60 → 0 | 33%–0% | 封锁通道（视觉闸门），核心周期性暴露弱点 | **弱点窗口：每 4s 开放 2s（Lead 决策 A5；gameplay 每 5–7s 开 2.5s 作废）；窗口期伤害 ×2.5；封锁期间始终保留至少 1 条出路** |
+| **一：闸门夹击** | 1200 → 792 | 100%–66% | 两扇闸门周期合拢（地面预警区） | 合拢周期 2.2s；预警区 0.8s 后夹击；接触伤害 2；预警区 r=40 两侧 |
+| **二：票卡弹幕** | 792 → 396 | 66%–33% | 票卡扇形弹幕（密度须机器人可躲） | 每 1.6s 一波 `fireFan(n=5, spread=0.35, spd=150, dmg=1, r=8)` |
+| **三：通道封锁 + 核心弱点** | 396 → 0 | 33%–0% | 封锁通道（视觉闸门），核心周期性暴露弱点 | **弱点窗口：每 4s 开放 2s（Lead 决策 A5；gameplay 每 5–7s 开 2.5s 作废）；窗口期伤害 ×2.5；封锁期间始终保留至少 1 条出路** |
 
 ### 4.3 防软锁（强制）
 - 阶段三封锁时保留至少一条朝向玩家当前侧的通路（参考 `dungeon.js:359-366` 门道保留原则）。
@@ -121,20 +121,22 @@
 | `rogueSweeper` | 6 | **140** (=1.4 相对) | 1 | 冲刺周期 2.2s（预警 0.7s+冲刺+撞墙停 1.0s） | — | false | A1：gameplay 1.8 作废，采 140 px/s |
 | `signalNoise` | 5 | 72 | 1 | **1800ms** | — | true | A2：gameplay 1500ms 作废 |
 | `blackoutGuard` | 28 | 46 | 2 | 关灯持续 **6s**，电弧每 1.5s | — | false | A4：gameplay 8s 作废；精英 hp=vis(22)×1.27 |
-| `gateArray` | **180**（静态） | 0 | 2 | 阶段二弹幕每 1.6s | **每 4s 开 2s，×2.5** | false | Lead §一：noScale 豁免；A5：gameplay 每5–7s开2.5s 作废 |
+| `gateArray` | **1200**（静态） | 0 | 2 | 阶段二弹幕每 1.6s | **每 4s 开 2s，×2.5** | false | Lead §一 + C2：noScale 豁免；hp 180→1200（onHit 始终可伤，有效 hp=字面 hp）；A5：gameplay 每5–7s开2.5s 作废 |
 
 **字段对照**（DEV-001 def 结构键名，DEV-002 落码时填值）：
 - `hp` / `r` / `contact` / `speed` / `flying`：既有字段（`entities.js:368+`）。
 - `gateArray`：追加 `noScale:true`（DEV-001 在 `spawnEnemyObj` 加旁路分支，DEV-002 只确认 def 标记）。
 - `blackoutGuard` 攻击间隔/关灯时长、`signalNoise` 攻击间隔、`gateArray` 阶段阈值/弱点窗口：作为 AI 状态机参数，DEV-001 在 def 中开字段（如 `attackInterval` / `blackoutDuration` / `weakInterval` / `weakWindow`），DEV-002 填本表数值。
 
-### 5.2 gateArray 三阶段（hp=180 静态，noScale）
+### 5.2 gateArray 三阶段（hp=1200 静态，noScale；C2 订正）
+
+> L13 收尾 Boss，25 件满载 DPS≈85 → 战斗 ~12-14s，三阶段各 ~4-5s。
 
 | 阶段 | hp 区间 | 阈值 | 行为 | 数值 |
 |---|---|---|---|---|
-| 一 闸门夹击 | 180→120 | 100%–66% | 闸门合拢 + 地面预警 | 周期 2.2s；预警 0.8s；接触 2 |
-| 二 票卡弹幕 | 120→60 | 66%–33% | 扇形弹幕 | 每 1.6s `fireFan(5, 0.35, 150, 1, 8)` |
-| 三 通道封锁+弱点 | 60→0 | 33%–0% | 封锁 + 核心弱点 | 弱点每 4s 开 2s，×2.5；保留 1 条出路 |
+| 一 闸门夹击 | 1200→792 | 100%–66% | 闸门合拢 + 地面预警 | 周期 2.2s；预警 0.8s；接触 2 |
+| 二 票卡弹幕 | 792→396 | 66%–33% | 扇形弹幕 | 每 1.6s `fireFan(5, 0.35, 150, 1, 8)` |
+| 三 通道封锁+弱点 | 396→0 | 33%–0% | 封锁 + 核心弱点 | 弱点每 4s 开 2s，×2.5；保留 1 条出路 |
 
 ### 5.3 房间目标阈值（落 `OBJECTIVE_DEFS` / dungeon.js，DEV-001 开结构）
 
@@ -212,8 +214,8 @@ id 唯一性核对（现有 55 件清单存于 `js/items.js` ITEMS 数组，新 
 ### 10.1 bossfight 曲线评估
 - **既有问题（本任务不解决）**：BAS-001 实测 GB=80 下后期 Boss（momsHeart L8 / hush L9 / satan L10 / isaacBoss L11 / blueBaby L12，hp 320–380）限时内不可击杀。
 - **边界**：不调既有 13 Boss hp。
-- **gateArray 影响**：180hp 三阶段，有效 hp≈144，定位 L13 早期可击杀，不加剧曲线。
-- **gateArray 可杀性**：DEV-002 完成标准要求 bossfight `GB=70` 下击杀率 >78%。若不达标，按 Lead §一约束：**先调弱点倍率（×2.5→×3.0）或总 hp（180→160），不动缩放公式**。
+- **gateArray 影响（C2 订正）**：1200hp 三阶段，有效 hp=字面 hp=1200（onHit 始终可伤），定位 L13 收尾 Boss（DPS≈85 → ~12-14s），三阶段各 ~4-5s 展开，不加剧既有曲线（仍 ≪ GB=70）。
+- **gateArray 可杀性**：DEV-002 完成标准要求 bossfight `GB=70` 下击杀率 >78%。若不达标，按 Lead §一约束：**先调弱点倍率（×2.5→×3.0）或总 hp（区间 1000-1500），不动缩放公式**。
 
 ### 10.2 新道具叠加（受夹紧区间保护）
 - crit+coal 远距离暴击溢出：`maintenanceTablet`(crit+0.15)+`infraredThermometer`(coal+1) + 既有 toughLove+lumpOfCoal → 集成后 calibrate 测 DPS。
@@ -230,7 +232,7 @@ id 唯一性核对（现有 55 件清单存于 `js/items.js` ITEMS 数组，新 
 | Boss 种类 ≥10 | 14 | ✅ |
 | 敌人类型 ≥15 | 28 | ✅ |
 | 楼层平面合法 | L13 沿用 genFloorPlan | ✅ |
-| 每 Boss 能生成/运转/被击杀 | gateArray 需 ① warpToBoss 生成 ② 状态机 cycle 2.6s ③ 被 30×400=12000 击杀（180 ✅） | ⚠ DEV-001 保证三阶段 AI tick |
+| 每 Boss 能生成/运转/被击杀 | gateArray 需 ① warpToBoss 生成 ② 状态机 cycle 2.6s ③ 被 30×400=12000 击杀（hp=1200，12000 瞬发仍 ✅） | ⚠ DEV-001 保证三阶段 AI tick |
 | 普通敌人同屏存活运转 | 新 4 种 spawn+tick 不报错 | ⚠ DEV-001 |
 | 所有道具可叠加 | 新 10 件 apply 不抛异常（p.coins 可写） | ⚠ 集成验证 |
 | 无 console 报错 | 新内容不抛错 | ⚠ DEV-001 |
@@ -242,7 +244,7 @@ id 唯一性核对（现有 55 件清单存于 `js/items.js` ITEMS 数组，新 
 
 | 标定项 | 当前设计值 | 标定方法 | 通过判据 |
 |---|---|---|---|
-| gateArray 总 hp | 180 | `GB=70 bossfight.py`（CASES +gateArray） | 击杀率 >78% |
+| gateArray 总 hp | 1200 | `GB=70 bossfight.py`（CASES +gateArray） | 击杀率 >78%；战斗时长 12-18s |
 | gateArray 弱点倍率 | ×2.5 | 同上，不达标先调倍率再调 hp | 同上 |
 | gateArray 阶段二弹幕密度 | n=5, spread=0.35 | `botrun.py` 机器人可躲 | 存活率 ≥50% |
 | 3 普通 + 精英 hp | 22/6/5/28 | L13 清房时长 vs L1 | ≤ L1×1.3 |
@@ -259,7 +261,7 @@ id 唯一性核对（现有 55 件清单存于 `js/items.js` ITEMS 数组，新 
 - ✅ **vslice.md §5 权威数值表**（Lead 决策 A1-A7 全部并入）。
 - ✅ **合并 DEV-001/004 官方提交**：`git cherry-pick ddc2a52`（gameplay 分支，5 文件 +663 −10；含 5 敌人 def + gateArray 三阶段 gates 4/5/6 + 2 目标房状态机 + blackoutGuard lightsOut 周期 + art.js METRO_WARM + 4 项字段修正）。
 - ✅ **DEV-002 数值落码**（在 ddc2a52 结构上填值）：
-  - `js/entities.js`：5 实体数值（shadowPassenger hp22/spd58, rogueSweeper hp6/spd140, signalNoise hp5/spd72/间隔1.8s, blackoutGuard hp28/spd46/关灯6s, gateArray hp180 noScale）；OBJECTIVE_DEFS（restorePower required4/interval1.5/max3/15%掉, defendTerminal hp20/kill8/fail1心）；gateArray `onHit` 改为「核心始终可伤、阶段三弱点窗口 ×2.5 加成」（对齐 §4.1 有效hp≈144 与 §10.3 smoke 可杀性，原 coreInvuln 全阶段硬门槛会同时阻断 smoke 12k 瞬发与 bossfight）。
+  - `js/entities.js`：5 实体数值（shadowPassenger hp22/spd58, rogueSweeper hp6/spd140, signalNoise hp5/spd72/间隔1.8s, blackoutGuard hp28/spd46/关灯6s, gateArray hp180 noScale → **DEV-005/C2 已调为 1200**）；OBJECTIVE_DEFS（restorePower required4/interval1.5/max3/15%掉, defendTerminal hp20/kill8/fail1心）；gateArray `onHit` 改为「核心始终可伤、阶段三弱点窗口 ×2.5 加成」（对齐 §10.3 smoke 可杀性，原 coreInvuln 全阶段硬门槛会同时阻断 smoke 12k 瞬发与 bossfight；C2 订正：onHit 始终可伤后有效 hp=字面 hp，hp 180 在 L13 满载下 0.9s 秒杀，故 DEV-005 上调至 1200）。
   - `js/items.js`：追加 10 件道具（spareBattery/insulatedGloves/tacticalFlashlight/maintenanceTablet/emergencyBroadcaster/reflectiveVest/infraredThermometer/portableToolkit/accessUpgradeCard/pulseAmplifierModule），apply 全用既有 Player API，含功能性极简 icon（美术归 DEV-003）。
   - `js/dungeon.js`：CHAPTERS 追加 transferStation（L13）；ENEMY_POOLS 追加 L13 池；blackoutGuard 加入「重型限 1」；THEMES transferStation 缺失时回落 necropolis（art 归 DEV-003，防生成崩溃）。
   - `test/bossfight.py`：CASES 追加 `(3099,13,'gateArray')`；3 测试加 `TEST_URL` env 覆盖（默认仍 :5006，向后兼容）。
@@ -272,4 +274,4 @@ id 唯一性核对（现有 55 件清单存于 `js/items.js` ITEMS 数组，新 
 **已知限制（非本任务范围）**：
 - `bossfight.py` 整体判定 FAIL（7/14）系既有后期 Boss 问题（vslice §10.1 已记录：momsHeart/blueBaby/scolex 等 L8+ hp 墙），gateArray（L13）不在此曲线上、单独 KILL。
 - transferStation 章节美术（THEMES 配色）待 DEV-003；当前 generateFloor 回落 necropolis 主题保证可运行（art.js 的 drawMetro* 已由 ddc2a52 集成）。
-- gateArray 在 25 件满载下 ~0.8s 即被击杀（符合 §4.1 有效 hp≈144 < monstro160 的早期可杀定位）；弱点窗口节奏在弱 loadout / 真人 playtest 下才体现，建议 QA playtest 覆盖。
+- gateArray 在 25 件满载下原 hp=180 实测 0.9s 秒杀（QA-001 #435ed79c 实测，三阶段失效）；DEV-005/C2 已上调 hp 至 1200，目标战斗 12-14s、三阶段各 ~4-5s 展开（见 §4.1/§5.2）。弱点窗口节奏在弱 loadout / 真人 playtest 下才充分体现，建议 QA playtest 覆盖。

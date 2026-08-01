@@ -441,6 +441,9 @@
     /** Current blackout intensity 0..1 (max e.lightsOut across alive enemies).
         art-ui drawMetroLightsOut consumes this by name (DEV-003 #1669a33a bde9eeaa). */
     getLightsOutLevel() { return game.lightsOutLevel || 0; },
+    /** METRO-002: global Line Anomaly Level [0,100]. Seed-derived initial + floor base + behavior Δ.
+        HUD (drawMetroAnomalyHud) + entities.js/dungeon.js read via __game.raw.anomalyLevel. */
+    getAnomalyLevel() { return game.anomalyLevel || 0; },
     /** The five Metro Anomaly enemy type keys. */
     getMetroEnemyTypes() {
       return ['shadowPassenger', 'rogueSweeper', 'signalNoise', 'blackoutGuard', 'gateArray'];

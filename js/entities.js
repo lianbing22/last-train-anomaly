@@ -2218,7 +2218,11 @@ const ENEMY_DEFS = {
       // (every 4s for 2s) is a ×2.5 damage BONUS, not a hard gate — so both the
       // structural smoke test (raw 12k burst) and the bossfight bot can kill it.
       // Phase 1-2 take normal damage; only phase 3 amplifies during the window.
-      if (e.phase >= 3 && e.weak) return dmg * METRO_GATE_WEAK_MULT;
+      if (e.phase >= 3 && e.weak) {
+        // METRO-002 §3.5: weak multiplier scales with LAL (2.5 → 3.5 at LAL=100)
+        const _lal = (window.__game && window.__game.raw) ? (window.__game.raw.anomalyLevel || 0) : 0;
+        return dmg * (METRO_GATE_WEAK_MULT + _lal / 100);
+      }
       return dmg;
     },
   },
@@ -2263,7 +2267,10 @@ function spawnEnemyObj(type, x, y, level) {
   // fitted to that measured DPS curve (see test/calibrate.py), not guessed.
   // Metro: def.noScale bypasses level scaling entirely (gateArray is an L13
   // single-floor boss whose hp is fixed by lead decision, see 6f479b62).
-  const scale = def.noScale ? 1 : (def.boss ? Math.pow(1.28, level - 1) : Math.pow(1.24, level - 1));
+  // METRO-002 §3.1: anomaly hp scaling — noScale (gateArray) exempt; reads LAL via __game.raw
+  const _lal = (window.__game && window.__game.raw) ? (window.__game.raw.anomalyLevel || 0) : 0;
+  const anomalyHpMul = def.noScale ? 1 : (1 + (_lal / 100) * 0.35);  // 满级 +35% hp
+  const scale = def.noScale ? 1 : (def.boss ? Math.pow(1.28, level - 1) : Math.pow(1.24, level - 1)) * anomalyHpMul;
   const e = {
     type, def, x, y, vx: 0, vy: 0,
     r: def.r,

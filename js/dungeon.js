@@ -14,25 +14,30 @@
 const GRID_W = 9, GRID_H = 8;
 const START_GX = 4, START_GY = 3;
 
-/* The twelve floors follow the real descent — Basement down through the Womb
-   and out the other side into Sheol / the Cathedral / the Chest. Each chapter
-   carries a boss pool rather than a single boss, so two runs down the same
-   floor are not the same fight. */
+/* METRO (METRO-004 §6.1): ten floors across four subway zones —
+     1 站台层 platform  (L1–L2, teaching)
+     2 封锁隧道 tunnel    (L3–L5)
+     3 信号设备区 equipment (L6–L8)
+     4 控制中心 / 末班幽灵列车 control (L9–L10, finale)
+   Each chapter carries a boss pool rather than a single boss, so two runs down
+   the same floor are not the same fight. Boss code keys are unchanged; only the
+   displayed label/theme move to the metro worldview. gateArray (noScale, hp=1200)
+   is reused as both the teaching boss and the final boss (§9 D1, option B). */
 const CHAPTERS = [
-  { key: 'basement', theme: 'basement', label: 'BASEMENT', bosses: ['monstro', 'duke'] },
-  { key: 'cellar', theme: 'cellar', label: 'CELLAR', bosses: ['larry', 'monstro'] },
-  { key: 'caves', theme: 'caves', label: 'CAVES', bosses: ['chub', 'duke'] },
-  { key: 'catacombs', theme: 'catacombs', label: 'CATACOMBS', bosses: ['gurdy', 'larry'] },
-  { key: 'depths', theme: 'depths', label: 'DEPTHS', bosses: ['monstroII', 'chub'] },
-  { key: 'necropolis', theme: 'necropolis', label: 'NECROPOLIS', bosses: ['mom', 'gurdy'] },
-  { key: 'womb', theme: 'womb', label: 'WOMB', bosses: ['scolex', 'monstroII'] },
-  { key: 'utero', theme: 'utero', label: 'UTERO', bosses: ['momsHeart', 'scolex'] },
-  { key: 'bluewomb', theme: 'bluewomb', label: '? ? ?', bosses: ['hush'] },
-  { key: 'sheol', theme: 'sheol', label: 'SHEOL', bosses: ['satan'] },
-  { key: 'cathedral', theme: 'cathedral', label: 'CATHEDRAL', bosses: ['isaacBoss'] },
-  { key: 'chest', theme: 'chest', label: 'THE CHEST', bosses: ['blueBaby'] },
-  // METRO (DEV-002 §8): L13 zero-transfer-station — single exclusive boss, no level scaling.
-  { key: 'transferStation', theme: 'transferStation', label: 'TRANSFER STATION', bosses: ['gateArray'] },
+  // 区域 1：站台层（L1–L2）
+  { key: 'platform', theme: 'platform', label: '站台层 B1', bosses: ['gateArray'] },
+  { key: 'platform', theme: 'platform', label: '站台层 B2', bosses: ['gateArray'] },
+  // 区域 2：封锁隧道（L3–L5）
+  { key: 'tunnel', theme: 'tunnel', label: '封锁隧道 T1', bosses: ['monstro', 'duke'] },
+  { key: 'tunnel', theme: 'tunnel', label: '封锁隧道 T2', bosses: ['larry', 'monstro'] },
+  { key: 'tunnel', theme: 'tunnel', label: '封锁隧道 T3', bosses: ['chub', 'duke'] },
+  // 区域 3：信号设备区（L6–L8）
+  { key: 'equipment', theme: 'equipment', label: '设备区 E1', bosses: ['gurdy', 'larry'] },
+  { key: 'equipment', theme: 'equipment', label: '设备区 E2', bosses: ['monstroII', 'chub'] },
+  { key: 'equipment', theme: 'equipment', label: '设备区 E3', bosses: ['mom', 'gurdy'] },
+  // 区域 4：控制中心 / 末班幽灵列车（L9–L10）
+  { key: 'control', theme: 'control', label: '控制中心 C1', bosses: ['momsHeart', 'scolex'] },
+  { key: 'control', theme: 'control', label: '末班幽灵列车', bosses: ['gateArray'] },
 ];
 
 /* ---------------------------------------------------------------- floorplan */
@@ -113,12 +118,41 @@ function genFloorPlan(level, rng) {
     const shop = wantShop ? deadEnds.find(r => r !== boss && r !== treasure) : null;
     if (wantShop && !shop) continue;
 
+    // METRO (METRO-004 §6.6): objective room (restorePower / defendTerminal).
+    // Takes the next dead-end after boss / treasure / shop. The teaching floor
+    // L1 forces restorePower, L8 forces defendTerminal; the other layers roll
+    // by the per-region probability table in §3. L10 (finale) has none.
+    let objectiveKind = null;
+    if (level === 1) {
+      objectiveKind = 'restorePower';
+    } else if (level === 8) {
+      objectiveKind = 'defendTerminal';
+    } else if (level !== 10) {
+      let pRestore = 0, pDefend = 0;
+      if (level === 2) { pRestore = 0.25; }
+      else if (level <= 5) { pRestore = 0.15; pDefend = 0.05; }
+      else if (level <= 8) { pRestore = 0.20; pDefend = 0.10; }   // L8 forced above
+      else if (level === 9) { pDefend = 0.15; }
+      if (pRestore && rng.chance(pRestore)) objectiveKind = 'restorePower';
+      else if (pDefend && rng.chance(pDefend)) objectiveKind = 'defendTerminal';
+    }
+    const objectiveRoom = objectiveKind
+      ? deadEnds.find(r => r !== boss && r !== treasure && r !== shop)
+      : null;
+    if (objectiveKind && !objectiveRoom) {
+      // Forced layers must have the slot; probabilistic layers just skip.
+      if (level === 1 || level === 8) continue;
+      objectiveKind = null;
+    }
+
     // Finalise room objects.
     let id = 0;
     for (const r of list) {
       r.id = id++;
       r.type = r === start ? 'start' : r === boss ? 'boss'
-        : r === treasure ? 'treasure' : r === shop ? 'shop' : 'normal';
+        : r === treasure ? 'treasure' : r === shop ? 'shop'
+        : r === objectiveRoom ? 'objective' : 'normal';
+      if (r === objectiveRoom) r.objectiveHint = objectiveKind;
       r.doors = {};
       for (const n of r.neigh) {
         r.doors[n.dir] = { dir: n.dir, to: n.room, kind: 'normal', open: true };
@@ -143,7 +177,7 @@ function genFloorPlan(level, rng) {
       }
     }
 
-    return { rooms: list, start, boss, treasure, shop, level, target, cells };
+    return { rooms: list, start, boss, treasure, shop, objective: objectiveRoom, level, target, cells };
   }
 
   // Should never happen, but never hard-fail: fall back to a straight corridor.
@@ -304,21 +338,20 @@ const LAYOUTS = [
   },
 ];
 
-/** Enemy composition by chapter — one pool per floor, widening as you fall. */
+/** METRO (METRO-004 §6.4): enemy composition by floor — one pool per layer across
+    the four subway zones. All keys reference existing ENEMY_DEFS (unchanged);
+    pickEnemyTypes / vis & blackoutGuard "max 1 per room" rules still apply. */
 const ENEMY_POOLS = [
-  /*  1 Basement   */['gaper', 'gaper', 'fly', 'pooter', 'horf'],
-  /*  2 Cellar     */['gaper', 'pooter', 'horf', 'fly', 'hopper', 'clotty'],
-  /*  3 Caves      */['gaper', 'pooter', 'horf', 'clotty', 'hopper', 'boomfly'],
-  /*  4 Catacombs  */['gaper', 'horf', 'clotty', 'boomfly', 'globin', 'maw'],
-  /*  5 Depths     */['gaper', 'horf', 'clotty', 'globin', 'maw', 'knight'],
-  /*  6 Necropolis */['horf', 'clotty', 'globin', 'knight', 'maw', 'boomfly'],
-  /*  7 Womb       */['maw', 'globin', 'knight', 'clotty', 'vis', 'hopper'],
-  /*  8 Utero      */['maw', 'knight', 'vis', 'globin', 'boomfly', 'clotty'],
-  /*  9 ???        */['vis', 'knight', 'maw', 'boomfly', 'globin', 'hopper'],
-  /* 10 Sheol      */['vis', 'knight', 'boomfly', 'maw', 'globin', 'clotty'],
-  /* 11 Cathedral  */['knight', 'vis', 'maw', 'hopper', 'boomfly', 'globin'],
-  /* 12 The Chest  */['vis', 'knight', 'maw', 'boomfly', 'globin', 'clotty'],
-  /* 13 Transfer Station (METRO DEV-002 §8): shadowPassenger weighted 2×, blackoutGuard elite */['shadowPassenger', 'shadowPassenger', 'rogueSweeper', 'signalNoise', 'signalNoise', 'blackoutGuard', 'gaper', 'fly'],
+  /*  1 站台 B1（教学）*/ ['gaper', 'gaper', 'fly', 'shadowPassenger'],
+  /*  2 站台 B2        */ ['gaper', 'fly', 'horf', 'shadowPassenger', 'signalNoise'],
+  /*  3 隧道 T1        */ ['gaper', 'horf', 'clotty', 'rogueSweeper', 'shadowPassenger'],
+  /*  4 隧道 T2        */ ['horf', 'clotty', 'hopper', 'rogueSweeper', 'signalNoise'],
+  /*  5 隧道 T3        */ ['clotty', 'hopper', 'boomfly', 'rogueSweeper', 'blackoutGuard', 'gaper'],
+  /*  6 设备 E1        */ ['clotty', 'globin', 'maw', 'signalNoise', 'blackoutGuard'],
+  /*  7 设备 E2        */ ['globin', 'maw', 'knight', 'boomfly', 'signalNoise'],
+  /*  8 设备 E3        */ ['maw', 'knight', 'vis', 'globin', 'blackoutGuard', 'boomfly'],
+  /*  9 控制 C1        */ ['knight', 'vis', 'maw', 'boomfly', 'globin', 'blackoutGuard'],
+  /* 10 末班列车       */ ['vis', 'knight', 'maw', 'boomfly', 'globin', 'blackoutGuard'],
 ];
 
 function pickEnemyTypes(level, rng, count) {
@@ -334,11 +367,12 @@ function pickEnemyTypes(level, rng, count) {
     if (out[i] !== 'vis') continue;
     if (++vis > 1) out[i] = rng.pick(pool.filter(t => t !== 'vis'));
   }
-  // METRO (DEV-002 §8): blackoutGuard is an elite — max 1 per room, same rule as vis.
+  // METRO (DEV-002 §8) + METRO-002 §3.4: blackoutGuard elite — max 1/room (2 if LAL≥70).
+  const _bgCap = ((window.__game && window.__game.raw && window.__game.raw.anomalyLevel) || 0) >= 70 ? 2 : 1;
   let bg = 0;
   for (let i = 0; i < out.length; i++) {
     if (out[i] !== 'blackoutGuard') continue;
-    if (++bg > 1) out[i] = rng.pick(pool.filter(t => t !== 'blackoutGuard'));
+    if (++bg > _bgCap) out[i] = rng.pick(pool.filter(t => t !== 'blackoutGuard'));
   }
   return out;
 }
@@ -420,6 +454,10 @@ function populateFloor(plan, rng) {
 
     if (room.type === 'treasure') {
       room.props.push({ kind: 'pedestal', x: VIEW_W / 2, y: VIEW_H / 2, r: 20, solid: false, itemId: null });
+      // METRO-002 §3.3: high-anomaly risk compensation — extra coin at LAL≥60 (RNG safe, no itemPool.next)
+      if (((window.__game && window.__game.raw && window.__game.raw.anomalyLevel) || 0) >= 60) {
+        room.pickups.push({ kind: 'coin', x: VIEW_W / 2 - 50, y: VIEW_H / 2, r: 13, sub: null });
+      }
       for (const [cx, cy] of [[2, 1], [10, 1], [2, 5], [10, 5]]) {
         if (rr.chance(0.6)) {
           const p = cellCenter(cx, cy);

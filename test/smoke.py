@@ -61,7 +61,7 @@ def main():
                   and 5 <= rooms <= 13 and types.get("shop", 0) <= 1)
             if not ok:
                 bad_floors.append((lvl, rooms, types))
-        check("12 层楼层平面全部合法", not bad_floors, str(bad_floors[:3]))
+        check("全部楼层平面合法", not bad_floors, str(bad_floors[:3]))
 
         # --- every boss spawns, ticks its AI, and can be killed ---
         broken = []
@@ -88,7 +88,7 @@ def main():
         page.evaluate("() => window.__game.god(true)")
         page.evaluate("""() => {
             window.__game.clearEnemies();
-            const t = window.__game.enemyTypes_all.filter(k => !['monstro','duke','larry','chub','gurdy','monstroII','mom','scolex','momsHeart','hush','satan','isaacBoss','blueBaby'].includes(k));
+            const t = window.__game.enemyTypes_all.filter(k => !['monstro','duke','larry','chub','gurdy','monstroII','mom','scolex','momsHeart','hush','satan','isaacBoss','blueBaby','gateArray'].includes(k));
             t.forEach((k, i) => window.__game.spawn(k, 150 + (i % 5) * 130, 150 + Math.floor(i / 5) * 120));
         }""")
         page.wait_for_timeout(2500)

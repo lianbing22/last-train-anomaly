@@ -31,11 +31,13 @@ class Game {
     this.paused = false;
     this.debugGod = false;
     this.lightsOutLevel = 0;   // Metro: 0..1 blackout intensity, art-ui reads for screen-darken
+    this.anomalyLevel = 0;     // METRO-002: global Line Anomaly Level [0,100], seed-derived in startRun
   }
 
   /* ------------------------------------------------------------- run setup */
   startRun(seed) {
     this.seed = (seed === undefined ? (Math.random() * 1e9) | 0 : seed) >>> 0;
+    this.anomalyLevel = 8 + (this.seed % 7);   // METRO-002 §2.1: seed-derived initial LAL [8,14], pure arithmetic (no rng)
     this.rng = makeRng(this.seed);
     this.itemPool = new ItemPool(this.seed);
     this.player = new Player();
@@ -53,6 +55,7 @@ class Game {
   }
 
   loadFloor(level) {
+    if (level > this.floorIndex) this.anomalyLevel = Math.min(100, this.anomalyLevel + 3);  // METRO-002 §2.2: floor base +3 (skip on L1 entry)
     this.floorIndex = level;
     this.plan = generateFloor(level, (this.seed + level * 7919) >>> 0, this.bossesSeen);
     if (!this.bossesSeen.includes(this.plan.bossType)) this.bossesSeen.push(this.plan.bossType);
@@ -173,6 +176,13 @@ class Game {
   _completeObjective(term, success) {
     term.state = success ? 'done' : 'failed';
     this.room.goalDone = true;
+    // METRO-002 §2.2/§2.3: objective outcome drives LAL
+    const def = OBJECTIVE_DEFS[this.room.objective];
+    if (def) {
+      if (success && def.kind === 'powerTerminal') this.anomalyLevel = Math.max(0, this.anomalyLevel - 10);
+      else if (success && def.kind === 'repairTerminal') this.anomalyLevel = Math.max(0, this.anomalyLevel - 14);
+      else if (!success && def.kind === 'repairTerminal') this.anomalyLevel = Math.min(100, this.anomalyLevel + 12);
+    }
     this.checkRoomClear();
   }
 
@@ -217,7 +227,10 @@ class Game {
     if (opp === 'right') { p.x = IN_X1 - inset; p.y = entry.y; }
     p.vx = p.vy = 0;
 
+    const leavingRoom = this.room;
     this.enterRoom(door.to, opp);
+    // METRO-002 §2.2: skipping an unfinished objective room raises LAL
+    if (leavingRoom.objective && !leavingRoom.goalDone) this.anomalyLevel = Math.min(100, this.anomalyLevel + 8);
     this.trans = { dir, k: 0, dur: 0.3 };
     this.state = STATE.TRANS;
     Sfx.door();
@@ -297,6 +310,9 @@ class Game {
         alpha: 0.3 + Math.random() * 0.25,
       });
     }
+    // METRO-002 §2.3: killing metro anomaly sources lowers LAL
+    if (e.type === 'blackoutGuard') this.anomalyLevel = Math.max(0, this.anomalyLevel - 4);
+    else if (e.type === 'gateArray') this.anomalyLevel = 0;
     if (e.boss) {
       this.stats.bossesKilled++;
       this.slowmo = 1.2;
@@ -374,6 +390,11 @@ class Game {
       };
       room.props.push(this.trapdoor);
       this.dropPickup(VIEW_W / 2, VIEW_H / 2 + 90, 'heart');
+      // METRO-002 §3.3: high-anomaly risk compensation — extra coins, no itemPool.next (RNG safe)
+      if (this.anomalyLevel >= 80) {
+        this.dropPickup(VIEW_W / 2 - 60, VIEW_H / 2 + 90, 'coin');
+        this.dropPickup(VIEW_W / 2 + 60, VIEW_H / 2 + 90, 'coin');
+      }
       this.toasts.push({
         text: this.floorIndex >= MAX_FLOOR ? '最终 BOSS 已击败!' : 'BOSS 已击败',
         sub: this.floorIndex >= MAX_FLOOR ? '踏入活板门通关' : '拿走道具, 踏入活板门下一层',
@@ -481,7 +502,17 @@ class Game {
       const harmless = e.def.immuneWhile && e.def.immuneWhile(e);
       if ((!e.boss || bossAggro) && !harmless) {
         if (enemyTouchesPlayer(e, p)) {
-          if (p.takeDamage(e.contact, this, e.x, e.y, 'contact:' + e.type)) this.stats.damageTaken += e.contact;
+          if (p.takeDamage(e.contact, this, e.x, e.y, 'contact:' + e.type)) {
+            this.stats.damageTaken += e.contact;
+            // METRO-002 §2.2: anomaly contact damage +1 per hit, clamped to +3 per room
+            if (['shadowPassenger','rogueSweeper','signalNoise','blackoutGuard'].includes(e.type)) {
+              const r = this.room;
+              if ((r._anomalyDmgGiven || 0) < 3) {
+                r._anomalyDmgGiven = (r._anomalyDmgGiven || 0) + 1;
+                this.anomalyLevel = Math.min(100, this.anomalyLevel + 1);
+              }
+            }
+          }
         }
       }
     }
@@ -506,6 +537,8 @@ class Game {
     for (const e of this.enemies) {
       if (!e.dead && e.lightsOut) lights = Math.max(lights, e.lightsOut);
     }
+    // METRO-002 §3.2: anomaly 基底变暗 — 满级常驻 0.18（blackoutGuard 峰值仍主导 max）
+    lights = Math.max(lights, (this.anomalyLevel / 100) * 0.18);
     this.lightsOutLevel = lights;
 
     this.parts.update(dtRaw);

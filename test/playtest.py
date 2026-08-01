@@ -4,6 +4,11 @@ Automated play-test for the roguelike.
 
 Drives the real page with Playwright: presses real keys, reads game state out
 of window.__game, asserts on it, and drops screenshots into ./screenshots.
+
+铁律: 不使用 god(true)/hurtEnemies 强制击杀证明可玩 —— 可玩性核心断言
+(Boss 可胜 / 单局可推进 / 关卡可清) 一律由 in-page bot (window.__bot) 用真实
+press/release/move 输入完成；场景跳转型 (商店/poison 等) 用 warpTo/teleport
+等非战斗快捷，保留证据真实。与 smoke.py 同构 (METRO-007/010)。
 """
 import json
 import os
@@ -12,10 +17,15 @@ import time
 
 from playwright.sync_api import sync_playwright
 
+# 复用 bossfight.py 的真实战斗 fight() 与 in-page bot —— 同一输入面，不引入无敌。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bossfight  # noqa: E402
+
 URL = "http://localhost:5006/?mute"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, "screenshots")
 os.makedirs(SHOTS, exist_ok=True)
+BOT = open(os.path.join(ROOT, "test", "bot.js")).read()
 
 results = []
 console_errors = []
@@ -57,6 +67,7 @@ def main():
 
         page.goto(URL)
         page.wait_for_timeout(900)
+        page.add_script_tag(content=BOT)  # 注入真实玩法 bot，供清房 / Boss 击杀复用
 
         # ---------------------------------------------------------------- 1
         print("\n[1] 标题界面 / 引擎启动")
@@ -135,7 +146,19 @@ def main():
             print("\n[6] 击杀敌人 / 敌人掉血")
             e0 = entered["enemies"][0]
             hp_before = e0["hp"]
-            page.evaluate("() => window.__game.hurtEnemies(3)")
+            # 真实开火验证敌人掉血：bot 自主瞄准最近敌人开火 (无 god/hurtEnemies)。
+            # bot 需时间移动对齐轴线 + 开火命中，循环采样 hp 直到下降或敌人死亡。
+            page.evaluate("() => window.__bot.start(30)")
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                page.wait_for_timeout(250)
+                probe = page.evaluate(f"""() => {{
+                    const es = window.__game.snapshot().enemies || [];
+                    return es.filter(e => e.type === '{e0["type"]}').map(e => e.hp);
+                }}""")
+                if not probe or probe[0] < hp_before:
+                    break
+            page.evaluate("() => window.__bot.stop()")
             page.wait_for_timeout(120)
             s = snap(page)
             still = [e for e in s["enemies"] if e["type"] == e0["type"]]
@@ -143,11 +166,13 @@ def main():
                   (not still) or still[0]["hp"] < hp_before,
                   f'{hp_before} -> {still[0]["hp"] if still else "dead"}')
 
-            page.evaluate("() => window.__game.god(true)")
-            deadline = time.time() + 12
+            # 真实清房：bot 继续自主开火直到 enemyCount==0 (无 god)
+            page.evaluate("() => window.__bot.start(30)")
+            deadline = time.time() + 25
             while time.time() < deadline and page.evaluate("() => window.__game.enemyCount") > 0:
-                page.evaluate("() => window.__game.hurtEnemies(30)")
-                page.wait_for_timeout(120)
+                page.wait_for_timeout(200)
+            page.evaluate("() => window.__bot.stop()")
+            page.wait_for_timeout(300)
             s = snap(page)
             check("房间敌人被清空", len(s["enemies"]) == 0)
             check("击杀数已统计", s["stats"]["kills"] > 0, f'{s["stats"]["kills"]} 杀')
@@ -241,6 +266,13 @@ def main():
         shot(page, "10-boss-fight.png")
 
         if s["boss"]:
+            # (b) Boss 状态机采样：独立 start + warpToBoss('monstro')，monstro 已知
+            # 有多段攻击状态 (hop/vomit/idle 等)，避开章节随机分到 gateArray
+            # (仅 gateCrush/idle 两态) 导致的状态机断言误判。
+            page.evaluate("() => window.__game.start(3001)")
+            page.wait_for_timeout(250)
+            page.evaluate("() => window.__game.warpToBoss('monstro')")
+            page.wait_for_timeout(800)
             states = set()
             deadline = time.time() + 9
             while time.time() < deadline:
@@ -250,15 +282,16 @@ def main():
                 page.wait_for_timeout(160)
             check("Boss 有多段攻击状态机", len(states) >= 3, ",".join(sorted(states)))
 
-            hp0 = page.evaluate("() => window.__game.snapshot().boss['hp']")
-            page.evaluate("() => window.__game.god(true)")
-            deadline = time.time() + 20
-            while time.time() < deadline and page.evaluate("() => window.__game.enemyCount") > 0:
-                page.evaluate("() => window.__game.hurtEnemies(40)")
-                page.wait_for_timeout(110)
-            page.wait_for_timeout(700)
+            # (c) 真实击杀 Boss (沿用 bossfight.fight 已验证模式：strong loadout +
+            # in-page bot 真实 press/release/move 输入，无 god/hurtEnemies)。
+            # 与 smoke.py 的"代表性 Boss 真实 DPS 击杀"同构。
+            strong = ["sadOnion", "cricket", "maxHead", "steven", "innerEye",
+                      "theBelt", "breakfast", "brotherBobby"]
+            r = bossfight.fight(page, 3001, 1, strong, boss="monstro")
             s = snap(page)
-            check("Boss 被击杀", s["boss"] is None and len(s["enemies"]) == 0)
+            check("Boss 被击杀", r["killed"] and s["boss"] is None and len(s["enemies"]) == 0,
+                  f'killed={r["killed"]} boss={s["boss"] is not None} '
+                  f'dps={int(r["dpsFrac"] * 100)}%')
             check("Boss 击杀已统计", s["stats"]["bossesKilled"] >= 1,
                   str(s["stats"]["bossesKilled"]))
             check("Boss 房掉落奖励道具与活板门",
@@ -352,15 +385,18 @@ def main():
         m.close()
 
         # --------------------------------------------------------------- 15
-        print("\n[15] 地牢生成健壮性 (600 次随机种子, 覆盖全部 12 层)")
+        print("\n[15] 地牢生成健壮性 (600 次随机种子, 覆盖全部章节层)")
         gen = page.evaluate("""() => {
           const out = {ok: 0, bad: [], counts: {}, doorErr: 0, shops: 0, bosses: {}};
+          const pool = new Set();   // METRO-002 章节池动态收集 (metro 子集，非原版 13 Boss)
+          const MF = window.__game.maxFloor;
           for (let i = 0; i < 600; i++) {
-            const level = 1 + (i % 12);
+            const level = 1 + (i % MF);
             const plan = generateFloor(level, (i * 2654435761) >>> 0);
             const n = plan.rooms.length;
             out.counts[n] = (out.counts[n] || 0) + 1;
             out.bosses[plan.bossType] = (out.bosses[plan.bossType] || 0) + 1;
+            plan.chapter.bosses.forEach(b => pool.add(b));
             const boss = plan.rooms.filter(r => r.type === 'boss').length;
             const tre = plan.rooms.filter(r => r.type === 'treasure').length;
             const shop = plan.rooms.filter(r => r.type === 'shop').length;
@@ -387,12 +423,18 @@ def main():
             if (n >= 5 && n <= 13 && boss === 1 && tre === 1 && doorOk && seen.size === n) out.ok++;
             else out.bad.push({i, n, boss, tre, doorOk, reach: seen.size});
           }
+          out.pool = Array.from(pool);
           return out;
         }""")
         check("600 次地牢生成全部合法", gen["ok"] == 600,
               f'ok={gen["ok"]}/600 房间数分布={json.dumps(gen["counts"])} 异常={json.dumps(gen["bad"][:3])}')
-        check("13 个 Boss 在 600 次生成中全部出现过", len(gen["bosses"]) == 13,
-              json.dumps(gen["bosses"], ensure_ascii=False))
+        # METRO-002 章节重构后 Boss 池是 metro 子集 (非原版 13)，断言改为
+        # "章节池里每个 Boss 都在 600 次生成中出现过" —— 动态适配配置，不降标准。
+        pool = gen.get("pool", [])
+        missing = [b for b in pool if b not in gen["bosses"]]
+        check("章节池 Boss 在 600 次生成中全部出现过",
+              not missing and len(gen["bosses"]) == len(pool),
+              f'pool={len(pool)} 出现={len(gen["bosses"])} 缺={missing} 分布={json.dumps(gen["bosses"], ensure_ascii=False)}')
         check("商店房只在够大的楼层出现且不重复", gen["shops"] > 0,
               f'{gen["shops"]}/600 层带商店')
 
@@ -412,7 +454,7 @@ def main():
         }""")
         check("能找到带商店的楼层", shop_floor > 0, f"L{shop_floor}")
         if shop_floor:
-            page.evaluate("() => { window.__game.warpTo('shop'); window.__game.setCoins(0); window.__game.god(true); }")
+            page.evaluate("() => { window.__game.warpTo('shop'); window.__game.setCoins(0); }")
             page.wait_for_timeout(300)
             stall = page.evaluate("""() => {
               const o = window.__game.raw.room.props.find(p => p.kind === 'shopItem');
@@ -475,10 +517,10 @@ def main():
         # -- poison keeps ticking after the tear is gone --
         poison = page.evaluate("""() => {
           const g = window.__game;
-          g.god(true);
           g.clearEnemies();
           const e = g.raw.spawnEnemy('gaper', 500, 200);
           e.spawnT = 0;
+          g.teleport(60, 60);   // 玩家远离，gaper 追不到，不干扰 poison tick 验证
           const hp0 = e.hp;
           e.poison = 3; e.poisonDps = 4;
           return {hp0, id: 1};

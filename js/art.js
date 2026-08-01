@@ -13,6 +13,19 @@ const BLOOD = '#a3121b';
 const BLOOD_DK = '#5d0a10';
 const BLOOD_LT = '#d92c2c';
 
+/* METRO (METRO-009 §1): palette tokens — semantic, non-reassignable.
+   HEX 必须与 docs/metro-visual-design.md §1 完全一致；语义不可挪用
+   (fault.red 只表故障/伤害, screen.teal 只表终端/可用, warning.yellow 只表警示/交互)。 */
+const METRO_PALETTE = {
+  space:     { platform: '#263747', tunnel: '#1B2A38', equipment: '#111F2C', control: '#0A141F' },
+  structure: { mid: '#344B5A', hi: '#58717C' },
+  warning:   { yellow: '#F2C94C', black: '#111820' },
+  fault:     { red: '#E04A4A', redDark: '#8F2F3A' },
+  screen:    { teal: '#43D6C5', tealDark: '#167C7C' },
+  ink:       { strong: '#070D13', soft: '#50616B' },
+  text:      { primary: '#DCE8E5', secondary: '#91A8AD', alert: '#FFD166' },
+};
+
 /* Floor / wall palettes per chapter.
    `flesh: true` swaps the baked floor over to the organic look used by the
    Womb-family chapters (no tile grid, veins and membrane instead of stone). */
@@ -101,6 +114,37 @@ const THEMES = {
     grime: 'rgba(28,18,4,0.5)', accent: '#e0bb5a', fog: 'rgba(30,20,5,0.5)',
     stain: '#4a2a10', holy: true,
   },
+  /* METRO (METRO-009 §2): four differentiated regions replacing the Isaac
+     chapter themes. `region` 字段触发 bakeFloor/drawWalls/drawVignette 的
+     metro 分支; 颜色派生自 METRO_PALETTE, 语义见 metro-visual-design.md §1。 */
+  platform: {
+    name: '站台层', region: 'platform',
+    floorA: METRO_PALETTE.space.platform, floorB: '#2F4150', grout: METRO_PALETTE.ink.strong,
+    wallFace: METRO_PALETTE.structure.mid, wallTop: METRO_PALETTE.structure.hi, wallDark: METRO_PALETTE.ink.strong,
+    grime: 'rgba(7,13,19,0.55)', accent: METRO_PALETTE.screen.teal,
+    fog: 'rgba(38,55,71,0.50)', stain: METRO_PALETTE.warning.yellow,
+  },
+  tunnel: {
+    name: '封锁隧道', region: 'tunnel',
+    floorA: METRO_PALETTE.space.tunnel, floorB: '#243340', grout: METRO_PALETTE.ink.strong,
+    wallFace: '#26343F', wallTop: METRO_PALETTE.structure.mid, wallDark: METRO_PALETTE.ink.strong,
+    grime: 'rgba(7,13,19,0.62)', accent: METRO_PALETTE.screen.tealDark,
+    fog: 'rgba(27,42,56,0.56)', stain: METRO_PALETTE.warning.yellow,
+  },
+  equipment: {
+    name: '信号设备区', region: 'equipment',
+    floorA: METRO_PALETTE.space.equipment, floorB: '#1A2A38', grout: METRO_PALETTE.ink.strong,
+    wallFace: '#1F2E3A', wallTop: METRO_PALETTE.structure.mid, wallDark: METRO_PALETTE.ink.strong,
+    grime: 'rgba(7,13,19,0.66)', accent: METRO_PALETTE.screen.teal,
+    fog: 'rgba(17,31,44,0.60)', stain: METRO_PALETTE.warning.yellow,
+  },
+  control: {
+    name: '控制中心', region: 'control',
+    floorA: METRO_PALETTE.space.control, floorB: '#14222F', grout: METRO_PALETTE.ink.strong,
+    wallFace: '#15242F', wallTop: '#243646', wallDark: METRO_PALETTE.ink.strong,
+    grime: 'rgba(7,13,19,0.72)', accent: METRO_PALETTE.screen.teal,
+    fog: 'rgba(10,20,31,0.66)', stain: METRO_PALETTE.fault.red,
+  },
 };
 
 /* ---------- primitive helpers ---------- */
@@ -141,6 +185,140 @@ function sheen(ctx, x, y, rx, ry, strength = 0.35) {
   oval(ctx, x, y, rx, ry); ctx.fill();
 }
 
+/* METRO-009 §2: 黄黑 45° 警示带(条纹从左下到右上)。 */
+function drawHazardBand(c, x, y, w, h) {
+  const P = METRO_PALETTE;
+  c.save();
+  c.beginPath(); c.rect(x, y, w, h); c.clip();
+  c.fillStyle = P.warning.black; c.fillRect(x, y, w, h);
+  c.translate(x, y); c.rotate(Math.PI / 4);
+  const step = Math.max(6, h * 2);
+  c.fillStyle = P.warning.yellow;
+  for (let sx = -w; sx < w * 2; sx += step) c.fillRect(sx, -h * 3, step / 2, h * 8);
+  c.restore();
+}
+
+/* METRO-009 §2: 六边形模块(扁平顶, 用于 equipment 地板)。 */
+function drawHex(c, cx, cy, r, fill, stroke) {
+  c.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 6 + i * Math.PI / 3;
+    const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+    i ? c.lineTo(px, py) : c.moveTo(px, py);
+  }
+  c.closePath();
+  c.fillStyle = fill; c.fill();
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); }
+}
+
+/* METRO-009 §2: 四区域地板烘焙。仅用确定性 rng; 静态粒子, 动画粒子属 METRO-012。
+   不使用血液/肉体/砖石; 受击反馈由 entities.js 几何闪白处理(不在本函数)。 */
+function drawMetroFloor(c, rng, T) {
+  const P = METRO_PALETTE;
+  const W = IN_COLS * TILE, H = IN_ROWS * TILE;
+  c.fillStyle = T.grout; c.fillRect(0, 0, VIEW_W, VIEW_H);
+  c.fillStyle = T.floorA; c.fillRect(IN_X0, IN_Y0, W, H);
+
+  if (T.region === 'platform') {
+    for (let row = 0; row < IN_ROWS; row++) {
+      const y = IN_Y0 + row * TILE;
+      c.fillStyle = (row % 2) ? T.floorB : T.floorA;
+      c.fillRect(IN_X0, y + 1, W, TILE - 2);
+      c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(IN_X0, y, W, 1.5);
+    }
+    drawHazardBand(c, IN_X0, IN_Y0 - 6, W, 5);
+    drawHazardBand(c, IN_X0, IN_Y1 + 1, W, 5);
+    c.fillStyle = 'rgba(220,232,229,0.5)';
+    for (let i = 0; i < IN_COLS; i++) c.fillRect(IN_X0 + i * TILE + TILE / 2 - 1, IN_Y0 + 5, 2, 8);
+    const lg = c.createLinearGradient(0, IN_Y0, 0, IN_Y0 + 60);
+    lg.addColorStop(0, 'rgba(180,220,225,0.16)'); lg.addColorStop(1, 'rgba(180,220,225,0)');
+    c.fillStyle = lg; c.fillRect(IN_X0, IN_Y0, W, 60);
+    for (let i = 0; i < 22; i++) {
+      c.globalAlpha = rng.range(0.10, 0.26);
+      c.fillStyle = rng.chance(0.5) ? P.text.secondary : P.warning.yellow;
+      c.fillRect(rng.range(IN_X0, IN_X1 - 20), rng.range(IN_Y0 + 12, IN_Y1 - 12), rng.range(4, 9), 1.6);
+    }
+    c.globalAlpha = 1;
+  } else if (T.region === 'tunnel') {
+    const tracks = 3;
+    for (let t = 0; t < tracks; t++) {
+      const x = IN_X0 + (t + 1) * (W / (tracks + 1));
+      c.fillStyle = 'rgba(0,0,0,0.36)'; c.fillRect(x - 9, IN_Y0, 18, H);
+      c.fillStyle = P.structure.hi; c.fillRect(x - 8, IN_Y0, 2, H); c.fillRect(x + 6, IN_Y0, 2, H);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let y = IN_Y0 + 10; y < IN_Y1; y += 26) c.fillRect(IN_X0 + 4, y, W - 8, 5);
+    const ag = c.createRadialGradient(VIEW_W / 2, IN_Y0 - 40, 40, VIEW_W / 2, IN_Y0 + 60, H * 0.7);
+    ag.addColorStop(0, 'rgba(22,124,124,0.14)'); ag.addColorStop(1, 'rgba(7,13,19,0)');
+    c.fillStyle = ag; c.fillRect(IN_X0, IN_Y0, W, H);
+    for (let i = 0; i < 18; i++) {
+      const x = rng.range(IN_X0 + 10, IN_X1 - 10), y = rng.range(IN_Y0 + 10, IN_Y1 - 10);
+      c.globalAlpha = rng.range(0.08, 0.22);
+      const r = rng.range(8, 18);
+      const eg = c.createRadialGradient(x, y, 1, x, y, r);
+      eg.addColorStop(0, rng.chance(0.4) ? P.warning.yellow : P.screen.teal);
+      eg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = eg; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    }
+    c.globalAlpha = 1;
+  } else if (T.region === 'equipment') {
+    const hexR = 22;
+    let rowIdx = 0;
+    for (let hy = IN_Y0; hy < IN_Y1; hy += hexR * 1.5, rowIdx++) {
+      const odd = rowIdx % 2;
+      for (let hx = IN_X0 - (odd ? hexR : 0); hx < IN_X1 + hexR; hx += hexR * 2) {
+        drawHex(c, hx, hy + hexR * 0.5, hexR - 1, T.floorB, 'rgba(0,0,0,0.28)');
+      }
+    }
+    c.fillStyle = 'rgba(67,214,197,0.5)';
+    for (let i = 0; i < 26; i++) c.fillRect(rng.range(IN_X0 + 14, IN_X1 - 14), rng.range(IN_Y0 + 14, IN_Y1 - 14), 2, 2);
+    for (let i = 0; i < 6; i++) {
+      const x = rng.range(IN_X0 + 30, IN_X1 - 30), y = rng.range(IN_Y0 + 30, IN_Y1 - 30);
+      const r = rng.range(24, 50);
+      const eg = c.createRadialGradient(x, y, 2, x, y, r);
+      eg.addColorStop(0, 'rgba(67,214,197,0.16)'); eg.addColorStop(1, 'rgba(67,214,197,0)');
+      c.fillStyle = eg; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    }
+    for (let i = 0; i < 16; i++) {
+      c.globalAlpha = rng.range(0.18, 0.36);
+      c.fillStyle = rng.chance(0.5) ? P.warning.yellow : P.text.primary;
+      c.fillRect(rng.range(IN_X0 + 10, IN_X1 - 10), rng.range(IN_Y0 + 10, IN_Y1 - 10), rng.range(2, 4), rng.range(2, 5));
+    }
+    c.globalAlpha = 1;
+  } else if (T.region === 'control') {
+    c.strokeStyle = 'rgba(67,214,197,0.14)'; c.lineWidth = 1;
+    for (let x = IN_X0; x <= IN_X1; x += TILE) { c.beginPath(); c.moveTo(x, IN_Y0); c.lineTo(x, IN_Y1); c.stroke(); }
+    for (let y = IN_Y0; y <= IN_Y1; y += TILE) { c.beginPath(); c.moveTo(IN_X0, y); c.lineTo(IN_X1, y); c.stroke(); }
+    for (let i = 0; i < 3; i++) {
+      const y = IN_Y0 + (i + 1) * (H / 4) - 14;
+      c.fillStyle = 'rgba(20,34,47,0.85)'; c.fillRect(IN_X0 + 20, y, W - 40, 28);
+      c.fillStyle = 'rgba(67,214,197,0.5)'; c.fillRect(IN_X0 + 20, y, W - 40, 1.5);
+    }
+    for (let i = 0; i < 40; i++) {
+      c.fillStyle = rng.chance(0.78) ? P.screen.teal : (rng.chance(0.5) ? P.warning.yellow : P.fault.red);
+      c.fillRect(rng.range(IN_X0 + 24, IN_X1 - 24), rng.range(IN_Y0 + 24, IN_Y1 - 24), 2, 2);
+    }
+    for (let i = 0; i < 30; i++) {
+      c.globalAlpha = rng.range(0.10, 0.26);
+      c.fillStyle = rng.chance(0.7) ? P.screen.teal : P.fault.red;
+      c.fillRect(rng.range(IN_X0, IN_X1), rng.range(IN_Y0, IN_Y1), rng.range(4, 12), 1);
+    }
+    c.globalAlpha = 1;
+  }
+
+  // 通用大块斑驳 + 角落暗角(区域 grime)
+  for (let i = 0; i < 22; i++) {
+    const x = rng.range(IN_X0, IN_X1), y = rng.range(IN_Y0, IN_Y1);
+    const r = rng.range(40, 120);
+    const g2 = c.createRadialGradient(x, y, 2, x, y, r);
+    g2.addColorStop(0, 'rgba(7,13,19,0.16)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g2; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+  const cg = c.createRadialGradient(VIEW_W / 2, VIEW_H / 2, H * 0.2, VIEW_W / 2, VIEW_H / 2, H * 0.8);
+  cg.addColorStop(0, 'rgba(0,0,0,0)'); cg.addColorStop(1, T.grime);
+  c.fillStyle = cg; c.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
 /* ==========================================================================
    ROOM FLOOR — baked once per room into an offscreen canvas
    ========================================================================== */
@@ -150,6 +328,9 @@ function bakeFloor(room, theme) {
   const c = cv.getContext('2d');
   const rng = makeRng(room.seed ^ 0x9e3779b9);
   const T = theme;
+
+  // METRO-009 §2: region 主题触发 metro 地板, 提前返回跳过 Isaac 肉/石/血逻辑。
+  if (T.region) { drawMetroFloor(c, rng, T); return cv; }
 
   c.fillStyle = T.grout;
   c.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -308,9 +489,100 @@ function bakeFloor(room, theme) {
 /* ==========================================================================
    WALLS + DOORS
    ========================================================================== */
+/* METRO-009 §2: 四区域墙体轮廓。横向长条/弧形拱顶/设备柜阶梯/服务器柜剪影。
+   不使用砖石/肉膜/蛛网; 危险标记用黄黑警示带 + fault.red 故障灯。 */
+function drawMetroWall(ctx, rng, T) {
+  const P = METRO_PALETTE;
+  ctx.fillStyle = T.wallFace;
+  ctx.fillRect(0, 0, VIEW_W, IN_Y0);
+  ctx.fillRect(0, IN_Y1, VIEW_W, VIEW_H - IN_Y1);
+  ctx.fillRect(0, 0, IN_X0, VIEW_H);
+  ctx.fillRect(IN_X1, 0, VIEW_W - IN_X1, VIEW_H);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, VIEW_W, IN_Y0); ctx.clip();
+
+  if (T.region === 'platform') {
+    ctx.fillStyle = T.wallTop;
+    for (let bx = 0; bx < VIEW_W; bx += 120) ctx.fillRect(bx + 4, 8, 110, 14);
+    for (let i = 0; i < 6; i++) {
+      const x = 80 + i * 140;
+      ctx.fillStyle = 'rgba(180,220,225,0.7)'; ctx.fillRect(x, 26, 60, 3);
+      const lg = ctx.createLinearGradient(0, 26, 0, IN_Y0);
+      lg.addColorStop(0, 'rgba(180,220,225,0.18)'); lg.addColorStop(1, 'rgba(180,220,225,0)');
+      ctx.fillStyle = lg; ctx.fillRect(x - 6, 26, 72, IN_Y0 - 26);
+    }
+  } else if (T.region === 'tunnel') {
+    ctx.strokeStyle = T.wallTop; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, IN_Y0 - 4);
+    ctx.quadraticCurveTo(VIEW_W / 2, 6, VIEW_W, IN_Y0 - 4);
+    ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const y0 = 18 + i * 8;
+      ctx.strokeStyle = i === 1 ? P.warning.yellow : P.structure.hi;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, y0);
+      for (let x = 0; x < VIEW_W; x += 60) ctx.quadraticCurveTo(x + 15, y0 - 3, x + 60, y0);
+      ctx.stroke();
+    }
+    ctx.fillStyle = P.structure.mid;
+    for (let x = 80; x < VIEW_W; x += 140) ctx.fillRect(x - 4, 14, 8, 8);
+  } else if (T.region === 'equipment') {
+    for (let bx = 0; bx < VIEW_W; bx += 90) {
+      const h = 18 + (bx % 3) * 8;
+      ctx.fillStyle = T.wallTop; ctx.fillRect(bx + 4, IN_Y0 - h, 82, h);
+      ctx.fillStyle = P.structure.hi; ctx.fillRect(bx + 4, IN_Y0 - h, 82, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      for (let s = 0; s < 4; s++) ctx.fillRect(bx + 10 + s * 18, IN_Y0 - h + 6, 12, 2);
+      if ((bx / 90) % 2 === 0) { ctx.fillStyle = P.fault.red; ctx.fillRect(bx + 70, IN_Y0 - h + 8, 3, 3); }
+    }
+    drawHazardBand(ctx, 0, IN_Y0 - 4, VIEW_W, 3);
+  } else if (T.region === 'control') {
+    for (let bx = 0; bx < VIEW_W; bx += 70) {
+      ctx.fillStyle = T.wallTop; ctx.fillRect(bx + 4, 6, 60, IN_Y0 - 12);
+      for (let r = 0; r < 4; r++) {
+        ctx.fillStyle = rng.chance(0.7) ? P.screen.teal : P.fault.red;
+        ctx.fillRect(bx + 10, 12 + r * 8, 3, 3);
+      }
+      ctx.fillStyle = 'rgba(67,214,197,0.22)'; ctx.fillRect(bx + 22, 12, 36, IN_Y0 - 22);
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = 120 + i * 260;
+      ctx.fillStyle = 'rgba(22,124,124,0.6)'; ctx.fillRect(x, 4, 80, 10);
+    }
+  }
+  ctx.restore();
+
+  // 通用顶高光 + 内边框 + 投影
+  ctx.fillStyle = T.wallTop; ctx.fillRect(0, 0, VIEW_W, 5);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(IN_X0 - 10, IN_Y0 - 12, IN_COLS * TILE + 20, 14);
+  ctx.lineWidth = 9; ctx.strokeStyle = T.wallDark;
+  ctx.strokeRect(IN_X0 - 4.5, IN_Y0 - 4.5, IN_COLS * TILE + 9, IN_ROWS * TILE + 9);
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(180,220,225,0.10)';
+  ctx.strokeRect(IN_X0 - 0.5, IN_Y0 - 0.5, IN_COLS * TILE + 1, IN_ROWS * TILE + 1);
+
+  const sg = ctx.createLinearGradient(0, IN_Y0, 0, IN_Y0 + 44);
+  sg.addColorStop(0, 'rgba(0,0,0,0.42)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sg; ctx.fillRect(IN_X0, IN_Y0, IN_COLS * TILE, 44);
+  const sl = ctx.createLinearGradient(IN_X0, 0, IN_X0 + 34, 0);
+  sl.addColorStop(0, 'rgba(0,0,0,0.34)'); sl.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sl; ctx.fillRect(IN_X0, IN_Y0, 34, IN_ROWS * TILE);
+  const sr = ctx.createLinearGradient(IN_X1, 0, IN_X1 - 34, 0);
+  sr.addColorStop(0, 'rgba(0,0,0,0.34)'); sr.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sr; ctx.fillRect(IN_X1 - 34, IN_Y0, 34, IN_ROWS * TILE);
+  const sb = ctx.createLinearGradient(0, IN_Y1, 0, IN_Y1 - 26);
+  sb.addColorStop(0, 'rgba(0,0,0,0.3)'); sb.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sb; ctx.fillRect(IN_X0, IN_Y1 - 26, IN_COLS * TILE, 26);
+}
+
 function drawWalls(ctx, room, theme) {
   const T = theme;
   const rng = makeRng(room.seed ^ 0x1234567);
+
+  // METRO-009 §2: region 主题触发 metro 墙体, 提前返回跳过 Isaac 砖/肉/骨逻辑。
+  if (T.region) { drawMetroWall(ctx, rng, T); return; }
 
   // Base wall band around the room.
   ctx.fillStyle = T.wallFace;
@@ -815,15 +1087,16 @@ function enemyFlash(ctx, e, drawBody) {
   if (e.hitFlash > 0) {
     const a = Math.min(1, e.hitFlash * 6.5);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = a * 0.42;
-    ctx.fillStyle = '#ffd8d8';
+    ctx.globalAlpha = a * 0.5;
+    ctx.fillStyle = '#ffffff';                      // METRO-011 §3: 几何闪白(非血红)
     oval(ctx, e.x, e.y, e.r * 1.02, e.r * 1.02); ctx.fill();
     ctx.globalAlpha = a;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.strokeStyle = '#fff0f0'; ctx.lineWidth = 3;
-    ctx.shadowColor = '#ff6060'; ctx.shadowBlur = 12 * a;
+    ctx.strokeStyle = METRO_PALETTE.fault.red;      // §3: fault.red 断续轮廓
+    ctx.lineWidth = 3; ctx.setLineDash([4, 3]);
+    ctx.shadowColor = METRO_PALETTE.fault.red; ctx.shadowBlur = 12 * a;
     oval(ctx, e.x, e.y, e.r * 1.05, e.r * 1.05); ctx.stroke();
-    ctx.shadowBlur = 0;
+    ctx.setLineDash([]); ctx.shadowBlur = 0;
   }
   ctx.restore();
 }
@@ -841,439 +1114,525 @@ function enemyScale(ctx, e, refR) {
   return refR;
 }
 
-/* --- Gaper: shambling flesh-thing with an open screaming mouth --- */
+/* --- Gaper: 失控双足信号寄生体(摇摆步态, 替代肉块张嘴) --- */
 function drawGaper(ctx, e) {
   const wob = Math.sin(e.animT * 9) * 3;
   const sq = 1 + Math.sin(e.animT * 9) * 0.06;
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 0.85, e.r * 0.9);
   ctx.save();
   ctx.translate(e.x, e.y + wob * 0.3);
   const R = enemyScale(ctx, e, 17);
-  // stubby legs
+  // 机械节段双足(替代 stubby legs)
   for (const sd of [-1, 1]) {
-    oval(ctx, sd * 6, R * 0.72, 4, 6 + Math.sin(e.animT * 9 + sd * 2) * 2);
-    inkFill(ctx, '#b09878', 2.2);
+    ctx.fillStyle = P.structure.mid;
+    ctx.fillRect(sd * 5 - 2.5, R * 0.5, 5, R * 0.34 + Math.sin(e.animT * 9 + sd * 2) * 2);
+    ctx.fillStyle = P.ink.strong;
+    ctx.fillRect(sd * 5 - 3, R * 0.82, 6, 3);
   }
-  // head/body: one big pale lump
-  oval(ctx, 0, 0, R / sq, R * sq);
-  inkFill(ctx, e.variant === 'flaming' ? '#e8b090' : '#e3cdac', 3.4);
-  sheen(ctx, 0, 0, R, R, 0.34);
-  // sunken sockets — the "gaper" read comes from these
-  for (const sd of [-1, 1]) {
-    ctx.fillStyle = 'rgba(90,60,45,0.5)';
-    oval(ctx, sd * 6.5, -4, 5.6, 6.8); ctx.fill();
-    oval(ctx, sd * 6.5, -4, 3.9, 5.2);
-    inkFill(ctx, '#0d0805', 0);
-    ctx.fillStyle = 'rgba(255,70,70,0.95)';
-    oval(ctx, sd * 6.5, -4.5, 1.5, 1.9); ctx.fill();
-  }
-  // gaping mouth with a bloody drip
-  ctx.beginPath();
-  ctx.ellipse(0, 7, 7, 5.4 + Math.sin(e.animT * 6) * 1.4, 0, 0, TAU);
-  inkFill(ctx, '#2c0707', 2.8);
-  ctx.fillStyle = BLOOD;
-  oval(ctx, 0, 9.5, 4.4, 2.8); ctx.fill();
-  // blood tears running from the sockets
-  ctx.fillStyle = 'rgba(150,18,26,0.85)';
-  for (const sd of [-1, 1]) {
-    const tl = 4 + Math.sin(e.animT * 3 + sd) * 1.4;
-    oval(ctx, sd * 6.5, 2 + tl * 0.4, 1.9, tl); ctx.fill();
-  }
+  // 主体: 直角机械舱(替代 pale lump)
+  ctx.save();
+  ctx.scale(1 / sq, sq);
+  ctx.fillStyle = e.variant === 'flaming' ? P.fault.redDark : P.space.equipment;
+  ctx.fillRect(-R * 0.78, -R, R * 1.56, R * 1.9);
+  ctx.lineWidth = 2.4; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R * 0.78, -R, R * 1.56, R * 1.9);
+  ctx.strokeStyle = P.ink.soft; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-R * 0.78, 0); ctx.lineTo(R * 0.78, 0); ctx.stroke();
+  ctx.fillStyle = P.structure.hi;
+  for (const bx of [-1, 1]) for (const by of [-1, 1]) ctx.fillRect(bx * R * 0.6 - 1, by * R * 0.72 - 1, 2, 2);
+  ctx.restore();
+  // 扫描眼(替代血眼+血泪): screen.teal 横扫
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.55, -R * 0.46, R * 1.1, R * 0.3);
+  ctx.fillStyle = P.screen.teal;
+  const scan = Math.sin(e.animT * 4) * 0.5 + 0.5;
+  ctx.fillRect(-R * 0.5 + scan * R * 0.62, -R * 0.4, R * 0.3, R * 0.2);
+  // 故障嘴(替代血嘴): 黄黑警示条
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.42, R * 0.22, R * 0.84, 3.4);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R * 0.42; bx < R * 0.42; bx += 5) ctx.fillRect(bx, R * 0.22, 2.5, 3.4);
   ctx.restore();
 }
 
-/* --- Pooter: bobbing fly-head that spits --- */
+/* --- Pooter: 悬浮信号破坏者(反重力环+扫描槽, 替代飞行肉头) --- */
 function drawPooter(ctx, e) {
   const fly = Math.sin(e.animT * 5) * 4;
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 1.5, e.r * 0.75, 0.28);
   ctx.save();
   ctx.translate(e.x, e.y + fly);
   const R = enemyScale(ctx, e, 16);
-  // buzzing wings
-  const flap = Math.sin(e.animT * 42) * 0.6;
-  for (const sd of [-1, 1]) {
-    ctx.save();
-    ctx.translate(sd * R * 0.75, -3);
-    ctx.rotate(sd * (0.35 + flap));
-    ctx.globalAlpha = 0.55;
-    oval(ctx, sd * 8, 0, 11, 5);
-    inkFill(ctx, '#cfd8e2', 1.6);
-    ctx.restore();
-  }
+  // 反重力悬浮环(替代扑翼): 双层冷青椭圆
+  ctx.globalAlpha = 0.5 + Math.sin(e.animT * 8) * 0.12;
+  ctx.strokeStyle = P.screen.teal; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(0, 0, R * 1.18, R * 0.5, 0, 0, TAU); ctx.stroke();
+  ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(0, 0, R * 1.35, R * 0.62, 0, 0, TAU); ctx.stroke();
   ctx.globalAlpha = 1;
-  oval(ctx, 0, 0, R, R * 0.94);
-  inkFill(ctx, '#cdb694', 3.2);
-  sheen(ctx, 0, 0, R, R, 0.3);
-  // fleshy folds
-  ctx.strokeStyle = 'rgba(90,60,40,0.3)'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.arc(0, 2, R * 0.72, 0.5, 2.64); ctx.stroke();
-  // one big cyclops eye that tracks the player
+  // 主体: 六角信号舱(替代肉头)
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU - Math.PI / 2;
+    const px = Math.cos(a) * R, py = Math.sin(a) * R * 0.92;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = P.space.equipment; ctx.fill();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  ctx.strokeStyle = P.ink.soft; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-R * 0.7, 0); ctx.lineTo(R * 0.7, 0); ctx.stroke();
+  // 扫描槽(替代独眼追踪): 长条屏幕
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.7, -R * 0.42, R * 1.4, R * 0.34);
+  ctx.fillStyle = P.screen.teal;
   const look = norm(e.aimX || 0, e.aimY || 1);
-  ctx.fillStyle = 'rgba(90,60,40,0.4)';
-  oval(ctx, 0, -1.5, 9.4, 9.4); ctx.fill();
-  oval(ctx, 0, -1, 7.8, 7.8);
-  inkFill(ctx, '#f5efe2', 2.6);
-  oval(ctx, look.x * 2.8, -1 + look.y * 2.8, 3.6, 3.6);
-  inkFill(ctx, '#140c08', 0);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  oval(ctx, -2.4, -3.6, 1.5, 1.5); ctx.fill();
-  // charge tell
+  ctx.fillRect(-R * 0.3 + look.x * R * 0.3, -R * 0.36, R * 0.5, R * 0.22);
+  // 故障喷口(替代血嘴): 黄黑警示环
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.34, R * 0.36, R * 0.68, 4);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R * 0.34; bx < R * 0.34; bx += 4) ctx.fillRect(bx, R * 0.36, 2, 4);
+  // 蓄力故障灯
   if (e.tell > 0) {
     ctx.globalAlpha = 0.5 + Math.sin(e.animT * 30) * 0.3;
-    ctx.fillStyle = '#ff6060';
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 8;
     oval(ctx, 0, R * 0.6, 4.5, 3.4); ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
   }
-  // little snout
-  oval(ctx, 0, R * 0.64, 5, 3.6);
-  inkFill(ctx, '#8c6f52', 2.4);
   ctx.restore();
 }
 
-/* --- Horf: immobile wall-head that spits in bursts --- */
+/* --- Horf: 固定式故障投影炮塔(替代墙肉头) --- */
 function drawHorf(ctx, e) {
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 0.9, e.r * 0.95);
   const puff = e.tell > 0 ? 1 + (1 - e.tell / 0.55) * 0.18 : 1;
   ctx.save();
   ctx.translate(e.x, e.y);
   const R = enemyScale(ctx, e, 18);
   ctx.scale(puff, 2 - puff);
-  // fleshy base
-  oval(ctx, 0, R * 0.55, R * 0.95, R * 0.5);
-  inkFill(ctx, '#8d6b52', 2.8);
-  // head
-  oval(ctx, 0, 0, R, R);
-  inkFill(ctx, '#ddc8a4', 3.4);
-  sheen(ctx, 0, 0, R, R, 0.34);
-  // veins
-  ctx.strokeStyle = 'rgba(140,40,50,0.45)'; ctx.lineWidth = 1.8;
-  for (const sd of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(sd * 4, -R * 0.8);
-    ctx.quadraticCurveTo(sd * 12, -R * 0.2, sd * 8, R * 0.45);
-    ctx.stroke();
+  // 底座支架(替代肉底座)
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-R * 0.95, R * 0.5, R * 1.9, R * 0.4);
+  ctx.fillStyle = P.ink.strong;
+  for (const bx of [-0.7, 0.7]) ctx.fillRect(bx * R, R * 0.62, 4, R * 0.28);
+  // 主体: 矩形投影仪(替代肉头)
+  ctx.fillStyle = P.space.equipment;
+  ctx.fillRect(-R, -R * 0.9, R * 2, R * 1.7);
+  ctx.lineWidth = 2.6; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R * 0.9, R * 2, R * 1.7);
+  // 散热栅(替代血管)
+  ctx.strokeStyle = P.ink.soft; ctx.lineWidth = 1.2;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath(); ctx.moveTo(-R * 0.7, i * R * 0.2); ctx.lineTo(R * 0.7, i * R * 0.2); ctx.stroke();
   }
-  // angry slit eyes
+  // 双扫描眼(替代怒目): 青绿屏幕
   for (const sd of [-1, 1]) {
-    ctx.save();
-    ctx.translate(sd * 7, -5.5);
-    ctx.rotate(sd * 0.4);
-    ctx.fillStyle = 'rgba(90,60,40,0.4)';
-    ctx.fillRect(-5.5, -3.4, 11, 6.8);
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(-4.6, -2.1, 9.2, 4.2);
-    ctx.restore();
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(sd * R * 0.55 - R * 0.22, -R * 0.5, R * 0.44, R * 0.34);
+    ctx.fillStyle = P.screen.teal;
+    ctx.fillRect(sd * R * 0.55 - R * 0.16, -R * 0.42, R * 0.32, R * 0.18);
   }
-  // mouth: opens wide right before firing
-  const mo = e.tell > 0 ? 7.5 : 3.2;
-  oval(ctx, 0, 7.5, 6.4, mo);
-  inkFill(ctx, '#2c0808', 2.6);
+  // 发射口(替代血嘴): 蓄力变红
+  const mo = e.tell > 0 ? R * 0.34 : R * 0.18;
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.32, R * 0.16, R * 0.64, mo);
   if (e.tell > 0) {
-    ctx.fillStyle = BLOOD_LT;
-    oval(ctx, 0, 7.5, 3.4, 3.4); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 12;
+    ctx.fillRect(-R * 0.22, R * 0.2, R * 0.44, mo - 6);
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = P.fault.redDark;
+    ctx.fillRect(-R * 0.22, R * 0.2, R * 0.44, mo - 6);
   }
   ctx.restore();
 }
 
-/* --- Attack Fly: tiny erratic bullet of teeth --- */
+/* --- Attack Fly: 微型信号裂解体(替代飞行虫) --- */
 function drawFly(ctx, e) {
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + 12, 6, 0.24);
   ctx.save();
   ctx.translate(e.x, e.y);
   const R = enemyScale(ctx, e, 9);
   const flap = Math.sin(e.animT * 55) * 0.8;
-  ctx.globalAlpha = 0.5;
+  // 错位尾迹(替代翅膀): 双层半透冷青
+  ctx.globalAlpha = 0.4;
+  ctx.strokeStyle = P.screen.teal; ctx.lineWidth = 1.2;
   for (const sd of [-1, 1]) {
-    ctx.save(); ctx.translate(sd * 6, -4); ctx.rotate(sd * flap);
-    oval(ctx, sd * 5, 0, 7.5, 3.2); inkFill(ctx, '#e8eef5', 1.4);
+    ctx.save(); ctx.translate(sd * 6, -2); ctx.rotate(sd * flap * 0.5);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(sd * 10, 0); ctx.stroke();
     ctx.restore();
   }
   ctx.globalAlpha = 1;
-  oval(ctx, 0, 0, R, R * 0.9);
-  inkFill(ctx, '#2b2b33', 2.4);
-  ctx.fillStyle = '#c8302e';
-  oval(ctx, 0, -1, 3.8, 3.8); ctx.fill();
-  ctx.fillStyle = '#fff';
-  oval(ctx, -1.3, -2.1, 1.3, 1.3); ctx.fill();
-  // tiny mandibles
-  ctx.strokeStyle = '#e8e0d0'; ctx.lineWidth = 1.4;
+  // 主体: 钻石信号体(替代肉虫)
+  ctx.beginPath();
+  ctx.moveTo(0, -R); ctx.lineTo(R, 0); ctx.lineTo(0, R); ctx.lineTo(-R, 0); ctx.closePath();
+  ctx.fillStyle = P.space.control; ctx.fill();
+  ctx.lineWidth = 1.8; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  // 故障核心
+  ctx.fillStyle = P.fault.red;
+  ctx.shadowColor = P.fault.red; ctx.shadowBlur = 4;
+  ctx.fillRect(-1.8, -1.8, 3.6, 3.6);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = P.screen.teal;
+  ctx.fillRect(-0.8, -2.8, 1.6, 1.2);
+  // 扫描触角(替代下颚)
+  ctx.strokeStyle = P.screen.teal; ctx.lineWidth = 1.2;
   for (const sd of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(sd * 2, 5); ctx.lineTo(sd * 4, 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sd * 2, R * 0.4); ctx.lineTo(sd * 3.6, R * 0.9); ctx.stroke();
   }
   ctx.restore();
 }
 
-/* --- Clotty: squat blob that fires in 4 directions --- */
+/* --- Clotty: 四向故障中继盒(替代四向肉团) --- */
 function drawClotty(ctx, e) {
+  const P = METRO_PALETTE;
   const hop = Math.max(0, Math.sin(e.animT * 5)) * 6;
   shadowUnder(ctx, e.x, e.y + e.r * 0.9, e.r * (1 - hop * 0.02));
   ctx.save();
   ctx.translate(e.x, e.y - hop);
   const R = enemyScale(ctx, e, 19);
   const sq = 1 + hop * 0.012;
-  blob(ctx, 0, 0, R * sq, 1.7, 12, 0.24);
-  inkFill(ctx, '#ab3f45', 3.4);
-  sheen(ctx, 0, 0, R, R, 0.26);
-  // drips
-  ctx.fillStyle = '#7d2429';
-  for (const o of [[-9, 12], [4, 14], [12, 9]]) {
-    oval(ctx, o[0], o[1] + Math.sin(e.animT * 3 + o[0]) * 1.5, 3.2, 4.8); ctx.fill();
-  }
-  // beady eyes
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * 6.5, -4.5, 4.8, 4.8);
-    inkFill(ctx, '#f3e6d2', 2.2);
-    oval(ctx, sd * 7.1, -4.5, 2.3, 2.3);
-    inkFill(ctx, OUTLINE, 0);
-  }
-  // 4 muzzle nubs light up while charging
+  // 主体: 方形中继盒(替代肉团)
+  ctx.save();
+  ctx.scale(sq, 2 - sq);
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-R, -R, R * 2, R * 2);
+  ctx.lineWidth = 2.6; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R, R * 2, R * 2);
+  // 散热孔(替代肉滴)
+  ctx.fillStyle = P.ink.strong;
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) ctx.fillRect(x * R * 0.5 - 1.5, y * R * 0.5 - 1.5, 3, 3);
+  // 角螺栓
+  ctx.fillStyle = P.structure.hi;
+  for (const bx of [-1, 1]) for (const by of [-1, 1]) ctx.fillRect(bx * R * 0.82 - 1.5, by * R * 0.82 - 1.5, 3, 3);
+  // 中央扫描屏(替代双眼)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.42, -R * 0.3, R * 0.84, R * 0.4);
+  ctx.fillStyle = P.screen.teal;
+  ctx.fillRect(-R * 0.36, -R * 0.24, R * 0.72, R * 0.28);
+  ctx.fillStyle = P.screen.tealDark;
+  ctx.fillRect(-R * 0.36, -R * 0.1, R * 0.72, 1.6);
+  ctx.restore();
+  // 四向发射口: 蓄力变红
   if (e.tell > 0) {
-    ctx.fillStyle = `rgba(255,90,90,${0.5 + Math.sin(e.animT * 30) * 0.4})`;
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 10;
     for (const d of DIRS) {
       const v = DIR_VEC[d];
-      oval(ctx, v.x * R * 0.85, v.y * R * 0.85 + 2, 4.4, 4.4); ctx.fill();
+      ctx.fillRect(v.x * R * 0.95 - 3, v.y * R * 0.95 - 3 + (v.y > 0 ? 2 : 0), 6, 6);
     }
+    ctx.shadowBlur = 0;
   }
   ctx.restore();
 }
 
-/* --- Boom Fly: a bloated fly that detonates when killed --- */
+/* --- Boom Fly: 自爆式故障电池(替代自爆苍蝇) --- */
 function drawBoomFly(ctx, e) {
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 1.2, e.r * 0.7, 0.26);
   ctx.save();
   ctx.translate(e.x, e.y + Math.sin(e.animT * 4) * 3);
   const R = enemyScale(ctx, e, 14);
   const flap = Math.sin(e.animT * 48) * 0.7;
-  ctx.globalAlpha = 0.5;
+  // 错位尾迹(替代翅膀)
+  ctx.globalAlpha = 0.45;
+  ctx.strokeStyle = P.fault.redDark; ctx.lineWidth = 1.4;
   for (const sd of [-1, 1]) {
-    ctx.save(); ctx.translate(sd * 9, -5); ctx.rotate(sd * flap);
-    oval(ctx, sd * 7, 0, 10, 4.4); inkFill(ctx, '#e8eef5', 1.5);
+    ctx.save(); ctx.translate(sd * 9, -3); ctx.rotate(sd * flap * 0.4);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(sd * 12, 0); ctx.stroke();
     ctx.restore();
   }
   ctx.globalAlpha = 1;
-  oval(ctx, 0, 0, R, R * 0.96);
-  inkFill(ctx, '#26262e', 3);
-  sheen(ctx, 0, 0, R, R, 0.22);
-  // fuse
-  ctx.strokeStyle = '#8c7550'; ctx.lineWidth = 2.2;
+  // 主体: 警示电池盒(替代肉虫)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R, -R * 0.95, R * 2, R * 1.9);
+  ctx.lineWidth = 2.4; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R * 0.95, R * 2, R * 1.9);
+  // 黄黑警示条
+  ctx.fillStyle = P.warning.yellow;
+  for (let i = -2; i <= 2; i++) ctx.fillRect(i * R * 0.4 - R * 0.16, -R * 0.95, R * 0.16, R * 1.9);
+  // 闪烁保险丝(替代燃烧引信)
+  ctx.strokeStyle = P.structure.hi; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0, -R); ctx.quadraticCurveTo(5, -R - 7, 1, -R - 12); ctx.stroke();
-  ctx.fillStyle = `rgba(255,${170 + Math.sin(e.animT * 22) * 60},60,0.95)`;
-  oval(ctx, 1, -R - 13, 3, 3.4); ctx.fill();
-  // angry eyes
+  ctx.fillStyle = P.fault.red;
+  ctx.shadowColor = P.fault.red; ctx.shadowBlur = 8;
+  ctx.fillRect(-1.6, -R - 14, 3.2, 3.4);
+  ctx.shadowBlur = 0;
+  // 故障灯双眼(替代苍蝇眼)
   for (const sd of [-1, 1]) {
-    oval(ctx, sd * 5, -2, 4.2, 4.6); inkFill(ctx, '#f3e6d2', 2);
-    oval(ctx, sd * 5.6, -2, 2.1, 2.4); inkFill(ctx, '#c8302e', 0);
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(sd * 5 - 2.4, -3.4, 4.8, 4.8);
+    ctx.fillStyle = P.fault.red;
+    ctx.fillRect(sd * 5 - 1.6, -2.6, 3.2, 3.2);
   }
-  // grin of teeth
-  ctx.beginPath(); ctx.ellipse(0, 6, 6, 3.4, 0, 0, Math.PI);
-  inkFill(ctx, '#1c0606', 2.2);
-  ctx.fillStyle = '#efe6d4';
-  for (const tx of [-3.6, 0, 3.6]) ctx.fillRect(tx - 1, 5.6, 2, 2.4);
   ctx.restore();
 }
 
-/* --- Hopper: long-legged flesh frog that leaps at you --- */
+/* --- Hopper: 弹簧蓄力机甲(替代肉青蛙) --- */
 function drawHopper(ctx, e) {
+  const P = METRO_PALETTE;
   const air = e.airH || 0;
   shadowUnder(ctx, e.x, e.y + e.r * 0.9, e.r * (0.9 - air * 0.004), 0.32);
   ctx.save();
   ctx.translate(e.x, e.y - air);
   const R = enemyScale(ctx, e, 16);
   const crouch = e.tell > 0 ? 1.25 : 1;
-  // back legs, folded when crouching
+  // 弹簧腿(替代肉后腿)
+  ctx.strokeStyle = P.structure.hi; ctx.lineWidth = 2; ctx.lineCap = 'round';
   for (const sd of [-1, 1]) {
     ctx.save();
     ctx.translate(sd * R * 0.78, R * 0.34);
     ctx.rotate(sd * (air > 4 ? -0.9 : -0.25));
+    const seg = 3;
     ctx.beginPath();
-    ctx.moveTo(0, 0); ctx.quadraticCurveTo(sd * 10, 6, sd * 5, 15);
-    ctx.lineWidth = 5.5; ctx.strokeStyle = '#9c7d5e'; ctx.lineCap = 'round'; ctx.stroke();
-    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0)'; ctx.stroke();
+    for (let s = 0; s <= seg; s++) {
+      const px = (s % 2 ? 2 : -2) * sd * 0.8;
+      const py = s * 5;
+      if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.fillStyle = P.ink.strong;
+    ctx.fillRect(-3, seg * 5 - 1, 6, 3);
     ctx.restore();
   }
+  // 主体: 机械跳跳舱(替代肉青蛙头)
   ctx.save();
   ctx.scale(crouch, 2 - crouch);
-  oval(ctx, 0, 0, R, R * 0.84);
-  inkFill(ctx, '#c9a678', 3.2);
-  sheen(ctx, 0, 0, R, R * 0.84, 0.3);
-  // bulging frog eyes on top
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * 7, -R * 0.62, 5.4, 5.4);
-    inkFill(ctx, '#f3ead6', 2.6);
-    oval(ctx, sd * 7.6, -R * 0.62, 2.4, 3.2);
-    inkFill(ctx, OUTLINE, 0);
-  }
-  // wide flat mouth
-  ctx.strokeStyle = OUTLINE; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-R * 0.62, 5); ctx.quadraticCurveTo(0, 10, R * 0.62, 5); ctx.stroke();
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-R, -R * 0.85, R * 2, R * 1.7);
+  ctx.lineWidth = 2.6; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R * 0.85, R * 2, R * 1.7);
+  // 蓄力警示条(替代蛙眼突起)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.7, -R * 0.62, R * 1.4, R * 0.3);
+  ctx.fillStyle = e.tell > 0 ? P.fault.red : P.warning.yellow;
+  if (e.tell > 0) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 6; }
+  ctx.fillRect(-R * 0.64, -R * 0.58, R * 1.28, R * 0.22);
+  ctx.shadowBlur = 0;
+  // 扫描口(替代大嘴)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.7, R * 0.1, R * 1.4, R * 0.3);
+  ctx.fillStyle = P.screen.teal;
+  const scan = (Math.sin(e.animT * 6) * 0.5 + 0.5);
+  ctx.fillRect(-R * 0.62 + scan * R * 0.9, R * 0.14, R * 0.34, R * 0.22);
   ctx.restore();
   ctx.restore();
 }
 
-/* --- Maw: a floating mouth on a stalk of flesh --- */
+/* --- Maw: 悬挂式信号裂解体(替代肉嘴+触手) --- */
 function drawMaw(ctx, e) {
   const bob = Math.sin(e.animT * 3.4) * 5;
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 1.5, e.r * 0.7, 0.26);
   ctx.save();
   ctx.translate(e.x, e.y + bob);
   const R = enemyScale(ctx, e, 18);
-  // trailing flesh tendrils
-  ctx.strokeStyle = '#7d3b3f'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  // 电缆束(替代肉触手)
+  ctx.strokeStyle = P.structure.hi; ctx.lineWidth = 3; ctx.lineCap = 'round';
   for (const sd of [-1, 0, 1]) {
     ctx.beginPath();
     ctx.moveTo(sd * 6, R * 0.6);
     ctx.quadraticCurveTo(sd * 10 + Math.sin(e.animT * 4 + sd) * 5, R * 1.1, sd * 6, R * 1.5);
     ctx.stroke();
+    ctx.strokeStyle = P.screen.teal; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sd * 6, R * 0.6);
+    ctx.quadraticCurveTo(sd * 10 + Math.sin(e.animT * 4 + sd) * 5, R * 1.1, sd * 6, R * 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = P.structure.hi; ctx.lineWidth = 3;
   }
-  oval(ctx, 0, 0, R, R * 0.95);
-  inkFill(ctx, '#b8676a', 3.4);
-  sheen(ctx, 0, 0, R, R, 0.24);
-  // the mouth: a ring of teeth that widens as it charges
+  // 主体: 八角信号裂解体(替代肉头)
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const px = Math.cos(a) * R, py = Math.sin(a) * R * 0.92;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = P.space.equipment; ctx.fill();
+  ctx.lineWidth = 2.6; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  // 中央裂解口(替代牙齿环): 扫描扇形
   const open = e.tell > 0 ? 1 + (1 - e.tell / 0.7) * 0.7 : 1;
   ctx.save();
   ctx.scale(open, open);
-  oval(ctx, 0, 1, R * 0.62, R * 0.5);
-  inkFill(ctx, '#230505', 2.8);
-  ctx.fillStyle = '#f0e4cc';
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TAU;
+  ctx.fillStyle = P.warning.black;
+  oval(ctx, 0, 1, R * 0.62, R * 0.5); ctx.fill();
+  ctx.fillStyle = e.tell > 0 ? P.fault.red : P.screen.tealDark;
+  if (e.tell > 0) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 10; }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + e.animT;
     ctx.save();
-    ctx.translate(Math.cos(a) * R * 0.5, 1 + Math.sin(a) * R * 0.4);
-    ctx.rotate(a + Math.PI / 2);
-    ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(2, 0); ctx.lineTo(0, 4.4); ctx.closePath(); ctx.fill();
+    ctx.translate(Math.cos(a) * R * 0.38, 1 + Math.sin(a) * R * 0.3);
+    ctx.fillRect(-1.2, -3, 2.4, 6);
     ctx.restore();
   }
+  ctx.shadowBlur = 0;
   if (e.tell > 0) {
-    ctx.fillStyle = `rgba(255,70,70,${0.4 + Math.sin(e.animT * 26) * 0.35})`;
-    oval(ctx, 0, 1, R * 0.32, R * 0.26); ctx.fill();
+    ctx.fillStyle = `rgba(224,74,74,${0.5 + Math.sin(e.animT * 26) * 0.3})`;
+    oval(ctx, 0, 1, R * 0.3, R * 0.24); ctx.fill();
   }
   ctx.restore();
   ctx.restore();
 }
 
-/* --- Globin: a lumpy goo humanoid that reforms once after dying --- */
+/* --- Globin: 重启式故障机甲(替代黏液人; 倒地变碎片) --- */
 function drawGlobin(ctx, e) {
   const down = e.downed > 0;
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 0.85, e.r * 0.95, 0.32);
   ctx.save();
   ctx.translate(e.x, e.y);
   const R = enemyScale(ctx, e, 19);
   if (down) {
-    // collapsed into a puddle, slowly bubbling back up
-    blob(ctx, 0, R * 0.5, R * 1.1, 2.2, 11, 0.3);
-    inkFill(ctx, '#7d6a3e', 3);
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    // 倒地变散落碎片(替代黏液坑)
+    ctx.fillStyle = P.ink.strong;
+    ctx.fillRect(-R * 0.9, R * 0.5, R * 1.8, R * 0.4);
+    ctx.fillStyle = P.structure.mid;
+    for (const o of [[-0.6, 0.55], [-0.2, 0.7], [0.2, 0.55], [0.55, 0.7]]) {
+      ctx.fillRect(o[0] * R, o[1] * R, R * 0.3, R * 0.22);
+    }
+    ctx.fillStyle = P.screen.teal;
     for (let i = 0; i < 4; i++) {
       const a = e.animT * 2 + i;
-      oval(ctx, Math.cos(a) * R * 0.5, R * 0.5 + Math.sin(a) * 3, 3, 2); ctx.fill();
+      ctx.fillRect(Math.cos(a) * R * 0.5 - 1, R * 0.55 + Math.sin(a) * 3 - 1, 2, 2);
     }
     ctx.restore();
     return;
   }
   const wob = Math.sin(e.animT * 6) * 2.4;
-  // stumpy arms
+  // 机械臂(替代短粗手臂)
   for (const sd of [-1, 1]) {
-    oval(ctx, sd * (R * 0.92), 2 + Math.sin(e.animT * 6 + sd * 2) * 3, 5.5, 8);
-    inkFill(ctx, '#8f7947', 2.6);
+    ctx.fillStyle = P.structure.mid;
+    ctx.fillRect(sd * R * 1.05 - 3, 2 + Math.sin(e.animT * 6 + sd * 2) * 3, 6, R * 0.7);
+    ctx.fillStyle = P.ink.strong;
+    ctx.fillRect(sd * R * 1.05 - 4, R * 0.6, 8, 3);
   }
-  blob(ctx, 0, wob * 0.3, R, 1.1, 11, 0.2);
-  inkFill(ctx, '#a08a52', 3.4);
-  sheen(ctx, 0, 0, R, R, 0.24);
-  // drooping goo
-  ctx.fillStyle = '#7d6a3e';
-  for (const o of [[-8, 13], [5, 15], [12, 10]]) {
-    oval(ctx, o[0], o[1] + Math.sin(e.animT * 3 + o[0]) * 1.6, 3.4, 5.2); ctx.fill();
-  }
-  // hollow eyes + slack mouth
+  // 主体: 立方机甲(替代黏液人)
+  ctx.save();
+  ctx.translate(0, wob * 0.3);
+  ctx.fillStyle = P.space.equipment;
+  ctx.fillRect(-R, -R, R * 2, R * 2);
+  ctx.lineWidth = 2.8; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R, R * 2, R * 2);
+  // 分层板(替代肉褶)
+  ctx.strokeStyle = P.ink.soft; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-R, 0); ctx.lineTo(R, 0); ctx.stroke();
+  // 信号灯眼(替代空洞眼)
   for (const sd of [-1, 1]) {
-    oval(ctx, sd * 6, -4, 4, 5);
-    inkFill(ctx, '#1a1208', 0);
-    ctx.fillStyle = 'rgba(255,220,120,0.8)';
-    oval(ctx, sd * 6, -4, 1.6, 2); ctx.fill();
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(sd * 7 - 3, -7, 6, 8);
+    ctx.fillStyle = P.screen.teal;
+    ctx.fillRect(sd * 7 - 2, -5, 4, 4);
   }
-  oval(ctx, 0, 7, 5.4, 3.4);
-  inkFill(ctx, '#2a1a08', 2.2);
+  // 故障拉链口(替代松弛嘴)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.3, R * 0.4, R * 0.6, 4);
+  ctx.fillStyle = P.fault.redDark;
+  ctx.fillRect(-R * 0.3, R * 0.4, R * 0.6, 1.5);
+  ctx.restore();
   ctx.restore();
 }
 
-/* --- Knight: an armoured mask; the faceplate shrugs off tears --- */
+/* --- Knight: 旋转护盾机甲(替代面具怪; 面板朝向受击方向) --- */
 function drawKnight(ctx, e) {
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 0.9, e.r * 0.95, 0.36);
   ctx.save();
   ctx.translate(e.x, e.y);
   const R = enemyScale(ctx, e, 20);
   const face = norm(e.faceX || 0, e.faceY || 1);
-  // body behind the plate — soft and pink
-  oval(ctx, 0, 2, R * 0.92, R * 0.92);
-  inkFill(ctx, '#c98a8a', 3.2);
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  oval(ctx, -4, -4, R * 0.4, R * 0.34); ctx.fill();
-  // the iron faceplate, oriented toward whatever it is guarding against
+  // 露出的核心(替代粉色身体)
+  ctx.fillStyle = P.fault.redDark;
+  ctx.fillRect(-R * 0.82, -R * 0.82, R * 1.64, R * 1.64);
+  ctx.fillStyle = P.fault.red;
+  ctx.fillRect(-R * 0.5, -R * 0.5, R, R);
+  // 旋转护盾板(替代铁面具)
   ctx.save();
   ctx.rotate(Math.atan2(face.y, face.x) - Math.PI / 2);
+  ctx.fillStyle = P.structure.hi;
   ctx.beginPath();
   ctx.moveTo(-R * 0.95, -R * 0.1);
   ctx.quadraticCurveTo(0, -R * 1.25, R * 0.95, -R * 0.1);
   ctx.quadraticCurveTo(0, R * 0.55, -R * 0.95, -R * 0.1);
-  ctx.closePath();
-  inkFill(ctx, '#7d838c', 3.4);
-  const mg = ctx.createLinearGradient(0, -R, 0, R * 0.4);
-  mg.addColorStop(0, 'rgba(255,255,255,0.35)');
-  mg.addColorStop(1, 'rgba(0,0,0,0.3)');
-  ctx.fillStyle = mg; ctx.fill();
-  // eye slits
-  ctx.fillStyle = OUTLINE;
+  ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 2.8; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  // 警示边
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.95, -R * 0.16, R * 1.9, 4);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R * 0.95; bx < R * 0.95; bx += 6) ctx.fillRect(bx, -R * 0.16, 3, 4);
+  // 观察缝(替代眼缝)
+  ctx.fillStyle = P.warning.black;
   for (const sd of [-1, 1]) {
     ctx.save(); ctx.translate(sd * R * 0.34, -R * 0.44); ctx.rotate(sd * 0.3);
-    ctx.fillRect(-3.6, -2.4, 7.2, 4.8);
+    ctx.fillRect(-4, -2.4, 8, 4.8);
     ctx.restore();
   }
-  ctx.fillStyle = `rgba(255,90,60,${0.55 + Math.sin(e.animT * 5) * 0.3})`;
-  for (const sd of [-1, 1]) { oval(ctx, sd * R * 0.34, -R * 0.44, 2, 1.6); ctx.fill(); }
-  // rivets
-  ctx.fillStyle = '#4c5158';
+  ctx.fillStyle = P.screen.teal;
+  for (const sd of [-1, 1]) {
+    ctx.save(); ctx.translate(sd * R * 0.34, -R * 0.44); ctx.rotate(sd * 0.3);
+    ctx.fillRect(-3, -1.4, 6, 2.8);
+    ctx.restore();
+  }
+  // 螺栓(原作保留)
+  ctx.fillStyle = P.ink.strong;
   for (const rx of [-0.7, -0.25, 0.25, 0.7]) { oval(ctx, rx * R, -R * 0.14, 1.8, 1.8); ctx.fill(); }
   ctx.restore();
   ctx.restore();
 }
 
-/* --- Vis: a torso that opens its gut and fires a blood laser --- */
+/* --- Vis: 故障激光发射台(替代开膛躯干) --- */
 function drawVis(ctx, e) {
+  const P = METRO_PALETTE;
   shadowUnder(ctx, e.x, e.y + e.r * 0.9, e.r, 0.36);
   ctx.save();
   ctx.translate(e.x, e.y);
   const R = enemyScale(ctx, e, 24);
-  // hunched torso
-  blob(ctx, 0, 0, R, 0.6, 11, 0.16);
-  inkFill(ctx, '#c8a882', 3.6);
-  sheen(ctx, 0, -4, R, R, 0.26);
-  // ribs
-  ctx.strokeStyle = 'rgba(90,60,40,0.4)'; ctx.lineWidth = 2;
+  // 主体: 倾斜发射台(替代弓身躯干)
+  ctx.fillStyle = P.structure.mid;
+  ctx.beginPath();
+  ctx.moveTo(-R, R * 0.5); ctx.lineTo(-R * 0.85, -R * 0.9);
+  ctx.lineTo(R * 0.85, -R * 0.9); ctx.lineTo(R, R * 0.5);
+  ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  // 散热梁(替代肋骨)
+  ctx.strokeStyle = P.ink.soft; ctx.lineWidth = 1.8;
   for (let i = 0; i < 3; i++) {
     ctx.beginPath();
     ctx.arc(0, -R * 0.25, R * (0.4 + i * 0.18), 0.35, Math.PI - 0.35);
     ctx.stroke();
   }
-  // twin dead eyes up top
+  // 故障指示灯(替代死鱼眼)
   for (const sd of [-1, 1]) {
-    oval(ctx, sd * 7, -R * 0.6, 4.4, 5);
-    inkFill(ctx, '#f0e6d2', 2.4);
-    oval(ctx, sd * 7, -R * 0.6, 2, 2.6);
-    inkFill(ctx, OUTLINE, 0);
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(sd * 7 - 4, -R * 0.78, 8, 7);
+    ctx.fillStyle = e.tell > 0 ? P.fault.red : P.warning.yellow;
+    if (e.tell > 0) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 6; }
+    ctx.fillRect(sd * 7 - 3, -R * 0.74, 6, 5);
+    ctx.shadowBlur = 0;
   }
-  // the gut-maw that charges the laser
+  // 激光发射口(替代开膛血口)
   const open = e.tell > 0 ? 0.4 + (1 - e.tell / 0.85) * 0.9 : 0.35;
   const look = norm(e.aimX || 0, e.aimY || 1);
   ctx.save();
   ctx.translate(look.x * R * 0.3, R * 0.3 + look.y * R * 0.2);
-  oval(ctx, 0, 0, R * 0.62 * open + 4, R * 0.5 * open + 3);
-  inkFill(ctx, '#240404', 3);
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.4 * open - 4, -R * 0.3 * open - 3, R * 0.8 * open + 8, R * 0.6 * open + 6);
   if (e.tell > 0) {
     const k = 1 - e.tell / 0.85;
-    ctx.fillStyle = `rgba(255,${60 - k * 40},${60 - k * 40},${0.5 + k * 0.5})`;
-    ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 16 * k;
-    oval(ctx, 0, 0, R * 0.34 * k + 2, R * 0.28 * k + 2); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 16 * k;
+    ctx.fillRect(-R * 0.34 * k - 2, -R * 0.28 * k - 2, R * 0.68 * k + 4, R * 0.56 * k + 4);
     ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = P.fault.redDark;
+    ctx.fillRect(-R * 0.2, -R * 0.15, R * 0.4, R * 0.3);
   }
   ctx.restore();
   ctx.restore();
@@ -1282,8 +1641,9 @@ function drawVis(ctx, e) {
 /* ==========================================================================
    BOSSES
    ========================================================================== */
-/* --- Monstro: a giant grinning head that leaps and vomits --- */
+/* --- Monstro: 轨道维护车的悬浮压力罐(替代肉头怪; 高压蒸汽) --- */
 function drawMonstro(ctx, e) {
+  const P = METRO_PALETTE;
   const air = e.airH || 0;
   const sq = e.squash || 1;             // >1 = flattened (charging a jump)
   const R = e.r;
@@ -1293,88 +1653,84 @@ function drawMonstro(ctx, e) {
   ctx.translate(e.x, e.y - air);
   ctx.scale(sq, 1 / sq);
 
-  // tiny useless legs
+  // 悬浮支架(替代小短腿)
+  ctx.fillStyle = P.ink.strong;
   for (const sd of [-1, 1]) {
-    oval(ctx, sd * R * 0.45, R * 0.82, R * 0.16, R * 0.2);
-    inkFill(ctx, '#b09878', 3);
+    ctx.fillRect(sd * R * 0.55 - 4, R * 0.7, 8, R * 0.18);
   }
-  // huge head — heavy ink so he separates from the floor at any brightness
-  blob(ctx, 0, 0, R, 0.7, 13, 0.12);
-  inkFill(ctx, '#cdae7f', 7);
-  sheen(ctx, 0, 0, R, R * 0.95, 0.38);
-  // ambient occlusion around the jaw keeps the volume readable
-  const ao = ctx.createRadialGradient(0, -R * 0.35, R * 0.2, 0, R * 0.15, R);
-  ao.addColorStop(0, 'rgba(255,250,235,0.12)');
-  ao.addColorStop(0.62, 'rgba(0,0,0,0)');
-  ao.addColorStop(1, 'rgba(60,35,15,0.4)');
-  ctx.fillStyle = ao;
-  blob(ctx, 0, 0, R, 0.7, 13, 0.12); ctx.fill();
-  // blotches + stitched scar, so he reads as diseased rather than doughy
-  ctx.fillStyle = 'rgba(105,72,44,0.34)';
-  for (const o of [[-R * 0.5, -R * 0.45, R * 0.22], [R * 0.55, -R * 0.2, R * 0.17], [-R * 0.2, R * 0.5, R * 0.15], [R * 0.3, R * 0.62, R * 0.12]]) {
-    blob(ctx, o[0], o[1], o[2], 2.3, 9, 0.3); ctx.fill();
-  }
-  ctx.strokeStyle = 'rgba(70,40,25,0.5)'; ctx.lineWidth = 2.4;
+  // 主体: 不对称压力罐(替代肉头)
+  ctx.fillStyle = P.structure.mid;
   ctx.beginPath();
-  ctx.moveTo(-R * 0.78, -R * 0.1);
-  ctx.quadraticCurveTo(-R * 0.5, -R * 0.3, -R * 0.3, -R * 0.05);
-  ctx.stroke();
-  for (let i = -3; i <= 3; i++) {
-    ctx.beginPath();
-    ctx.moveTo(-R * 0.54 + i * R * 0.07, -R * 0.28);
-    ctx.lineTo(-R * 0.54 + i * R * 0.07, -R * 0.1);
-    ctx.stroke();
-  }
-  // eyes — small, mean, far apart, deep in their sockets
-  for (const sd of [-1, 1]) {
-    const look = norm(e.aimX || 0, e.aimY || 1);
-    ctx.fillStyle = 'rgba(80,50,32,0.5)';
-    oval(ctx, sd * R * 0.42, -R * 0.29, R * 0.27, R * 0.29); ctx.fill();
-    oval(ctx, sd * R * 0.42, -R * 0.3, R * 0.2, R * 0.22);
-    inkFill(ctx, '#f7f0e0', 3.4);
-    oval(ctx, sd * R * 0.42 + look.x * R * 0.07, -R * 0.3 + look.y * R * 0.07, R * 0.1, R * 0.115);
-    inkFill(ctx, OUTLINE, 0);
-  }
-  ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.lineWidth = 5;
+  ctx.moveTo(-R * 0.95, -R * 0.4);
+  ctx.quadraticCurveTo(-R * 1.05, R * 0.4, -R * 0.7, R * 0.85);
+  ctx.lineTo(R * 0.85, R * 0.9);
+  ctx.quadraticCurveTo(R * 1.1, R * 0.2, R * 0.95, -R * 0.55);
+  ctx.quadraticCurveTo(R * 0.5, -R * 0.95, -R * 0.4, -R * 0.92);
+  ctx.quadraticCurveTo(-R * 0.85, -R * 0.8, -R * 0.95, -R * 0.4);
+  ctx.closePath();
+  ctx.lineWidth = 6; ctx.strokeStyle = P.ink.strong;
+  ctx.fill(); ctx.stroke();
+  // 外露管束(替代斑块+疤痕)
+  ctx.strokeStyle = P.structure.hi; ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-R * 0.62, -R * 0.56); ctx.quadraticCurveTo(0, -R * 0.74, R * 0.62, -R * 0.56);
-  ctx.stroke();
-
-  // mouth: opens huge to vomit
-  const open = e.mouth || 0;   // 0..1
+  ctx.moveTo(-R * 0.5, -R * 0.4); ctx.quadraticCurveTo(-R * 0.2, -R * 0.3, -R * 0.1, -R * 0.05); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(R * 0.4, -R * 0.2); ctx.quadraticCurveTo(R * 0.55, R * 0.1, R * 0.45, R * 0.4); ctx.stroke();
+  // 警示带(替代缝合疤)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.85, -R * 0.05, R * 1.7, 5);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R * 0.85; bx < R * 0.85; bx += 7) ctx.fillRect(bx, -R * 0.05, 3.5, 5);
+  // 阀门扫描仪表组(替代肉眼, 非对称: 左大主窗+右侧仪表灯柱)
+  const look = norm(e.aimX || 0, e.aimY || 1);
+  // 左: 单大主压力扫描窗
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.82 - R * 0.22, -R * 0.5, R * 0.44, R * 0.36);
+  ctx.fillStyle = (e.mouth || 0) > 0.3 ? P.fault.red : P.screen.teal;
+  if ((e.mouth || 0) > 0.3) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 6; }
+  ctx.fillRect(-R * 0.82 - R * 0.18 + look.x * R * 0.04, -R * 0.46, R * 0.36, R * 0.28);
+  ctx.shadowBlur = 0;
+  // 右: 三段垂直仪表灯柱(非眼, 仪表组)
+  for (let i = 0; i < 3; i++) {
+    const lx = R * 0.5 + i * R * 0.16;
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(lx - R * 0.05, -R * 0.5, R * 0.1, R * 0.36);
+    const lit = ((Math.floor(e.animT * 4) + i) % 3) === 0;
+    ctx.fillStyle = lit ? P.fault.red : P.screen.tealDark;
+    ctx.fillRect(lx - R * 0.035, -R * 0.46, R * 0.07, R * 0.28);
+  }
+  // 单边警示灯眉(替代对称怒眉, 偏置左上)
+  ctx.fillStyle = P.fault.redDark;
+  ctx.fillRect(-R * 0.82 - R * 0.2, -R * 0.62, R * 0.4, 2);
+  // 喷气阀口(替代血嘴): 高压蒸汽喷射
+  const open = e.mouth || 0;
   const mh = R * (0.12 + open * 0.42);
+  ctx.fillStyle = P.ink.strong;
   ctx.beginPath();
-  ctx.ellipse(0, R * 0.34, R * (0.5 + open * 0.12), mh, 0, 0, TAU);
-  inkFill(ctx, '#340a0a', 4);
-  // teeth
-  ctx.fillStyle = '#f2e9d5';
+  ctx.ellipse(0, R * 0.34, R * (0.5 + open * 0.12), mh, 0, 0, TAU); ctx.fill();
+  // 阀齿(机械卡口)
+  ctx.fillStyle = P.structure.hi;
   const tw = R * 0.11;
   for (let i = -3; i <= 3; i++) {
     const tx = i * tw * 1.5;
     if (Math.abs(tx) > R * 0.44) continue;
-    ctx.beginPath();
-    ctx.moveTo(tx - tw / 2, R * 0.34 - mh + 1);
-    ctx.lineTo(tx + tw / 2, R * 0.34 - mh + 1);
-    ctx.lineTo(tx, R * 0.34 - mh + tw * 1.5);
-    ctx.closePath(); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(tx - tw / 2, R * 0.34 + mh - 1);
-    ctx.lineTo(tx + tw / 2, R * 0.34 + mh - 1);
-    ctx.lineTo(tx, R * 0.34 + mh - tw * 1.5);
-    ctx.closePath(); ctx.fill();
+    ctx.fillRect(tx - tw / 2, R * 0.34 - mh + 1, tw, 3);
+    ctx.fillRect(tx - tw / 2, R * 0.34 + mh - 4, tw, 3);
   }
+  // 蒸汽蓄能光(替代血沫): 青绿转红
   if (open > 0.3) {
-    ctx.fillStyle = `rgba(190,30,40,${(open - 0.3) * 1.2})`;
+    ctx.fillStyle = (e.mouth || 0) > 0.6 ? P.fault.red : P.screen.teal;
+    ctx.shadowColor = (e.mouth || 0) > 0.6 ? P.fault.red : P.screen.teal;
+    ctx.shadowBlur = 14;
     oval(ctx, 0, R * 0.34, R * 0.3 * open, mh * 0.6); ctx.fill();
+    ctx.shadowBlur = 0;
   }
-  // blood dribbling from the corner of the mouth
-  ctx.fillStyle = BLOOD;
-  oval(ctx, R * 0.34, R * 0.42, R * 0.07, R * 0.13); ctx.fill();
   ctx.restore();
 }
 
-/* --- Duke of Flies: bloated sack that vomits swarms --- */
+/* --- Duke: 失控站务清扫机(替代苍蝇王; 三段履带+机械臂+广播牌) --- */
 function drawDuke(ctx, e) {
+  const P = METRO_PALETTE;
   const R = e.r;
   const fly = Math.sin(e.animT * 3.2) * 6;
   shadowUnder(ctx, e.x, e.y + R * 1.15, R * 0.8, 0.34);
@@ -1383,24 +1739,20 @@ function drawDuke(ctx, e) {
   const bloat = 1 + (e.mouth || 0) * 0.12;
   ctx.scale(bloat, bloat);
 
-  // orbiting flies drawn behind the sack
+  // 环绕的信号裂解体(替代苍蝇群)
   const drawOrbitFly = (fx, fy, dim) => {
     ctx.globalAlpha = dim ? 0.45 : 1;
-    const fl = Math.sin(e.animT * 50 + fx) * 0.7;
     ctx.save();
     ctx.translate(fx, fy);
-    ctx.globalAlpha *= 0.55;
-    for (const sd of [-1, 1]) {
-      ctx.save(); ctx.translate(sd * 4, -3); ctx.rotate(sd * fl);
-      oval(ctx, sd * 4, 0, 6, 2.6); inkFill(ctx, '#e8eef5', 1.2);
-      ctx.restore();
-    }
-    ctx.globalAlpha = dim ? 0.45 : 1;
-    oval(ctx, 0, 0, 6, 5.4);
-    inkFill(ctx, '#25252c', 2.2);
-    ctx.fillStyle = '#c8302e';
-    oval(ctx, 0, -0.6, 2.4, 2.4); ctx.fill();
+    ctx.fillStyle = P.space.control;
+    ctx.beginPath();
+    ctx.moveTo(0, -6); ctx.lineTo(6, 0); ctx.lineTo(0, 6); ctx.lineTo(-6, 0); ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = P.fault.red;
+    ctx.fillRect(-1.5, -1.5, 3, 3);
     ctx.restore();
+    ctx.globalAlpha = 1;
   };
   for (let i = 0; i < 6; i++) {
     const a = e.animT * 2.2 + i * TAU / 6;
@@ -1409,34 +1761,67 @@ function drawDuke(ctx, e) {
   }
   ctx.globalAlpha = 1;
 
-  blob(ctx, 0, 0, R, 1.1, 14, 0.26);
-  inkFill(ctx, '#8f9660', 5);
-  sheen(ctx, 0, 0, R, R, 0.28);
-  // pustules and warts, ringed so they read as raised
-  for (const o of [[-R * 0.45, -R * 0.3, R * 0.18], [R * 0.4, R * 0.1, R * 0.15],
-                   [0, R * 0.55, R * 0.13], [R * 0.2, -R * 0.55, R * 0.12],
-                   [-R * 0.62, R * 0.24, R * 0.11], [R * 0.58, R * 0.44, R * 0.1]]) {
-    ctx.fillStyle = 'rgba(52,60,26,0.45)';
-    oval(ctx, o[0], o[1], o[2], o[2]); ctx.fill();
-    ctx.strokeStyle = 'rgba(190,200,150,0.22)'; ctx.lineWidth = 1.6;
-    oval(ctx, o[0], o[1] - o[2] * 0.2, o[2] * 0.8, o[2] * 0.7); ctx.stroke();
+  // 主体: 三段履带底盘(替代肉囊)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R, -R, R * 2, R * 2);
+  ctx.lineWidth = 5; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R, R * 2, R * 2);
+  // 黄黑警示条
+  ctx.fillStyle = P.warning.yellow;
+  for (let i = -3; i <= 3; i++) ctx.fillRect(i * R * 0.3 - R * 0.12, -R, R * 0.12, R * 2);
+  // 三段履带(替代肉瘤)
+  for (let i = -1; i <= 1; i++) {
+    ctx.fillStyle = P.structure.hi;
+    ctx.fillRect(i * R * 0.55 - R * 0.22, R * 0.55, R * 0.44, R * 0.35);
+    ctx.fillStyle = P.ink.strong;
+    for (let t = 0; t < 4; t++) ctx.fillRect(i * R * 0.55 - R * 0.2 + t * R * 0.1, R * 0.58, R * 0.06, R * 0.28);
   }
-  // sad huge eyes
-  for (const sd of [-1, 1]) {
-    const look = norm(e.aimX || 0, e.aimY || 1);
-    oval(ctx, sd * R * 0.34, -R * 0.2, R * 0.22, R * 0.25);
-    inkFill(ctx, '#f7f0e0', 3);
-    oval(ctx, sd * R * 0.34 + look.x * R * 0.07, -R * 0.2 + look.y * R * 0.07, R * 0.1, R * 0.12);
-    inkFill(ctx, OUTLINE, 0);
+  // 顶部故障广播牌(替代大眼)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.85, -R * 0.85, R * 1.7, R * 0.36);
+  ctx.fillStyle = P.fault.red;
+  ctx.shadowColor = P.fault.red; ctx.shadowBlur = 8;
+  const blink = Math.sin(e.animT * 8) > 0;
+  if (blink) ctx.fillRect(-R * 0.78, -R * 0.78, R * 1.56, R * 0.22);
+  ctx.shadowBlur = 0;
+  // 广播字幕(替代怒眉)
+  ctx.fillStyle = P.text.alert;
+  ctx.font = `bold ${Math.floor(R * 0.18)}px ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText('FAULT', 0, -R * 0.62);
+  // 伸缩机械臂扫描屏(替代双眼, 非对称: 单臂+右侧状态灯矩阵)
+  const look = norm(e.aimX || 0, e.aimY || 1);
+  // 左: 单机械臂扫描屏
+  ctx.fillStyle = P.ink.strong;
+  ctx.fillRect(-R * 0.55 - 2, -R * 0.4, 4, R * 0.5);
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.55 - R * 0.2, R * 0.05, R * 0.4, R * 0.3);
+  ctx.fillStyle = P.screen.teal;
+  ctx.fillRect(-R * 0.55 - R * 0.16 + look.x * R * 0.06, R * 0.1, R * 0.32, R * 0.2);
+  // 右: 状态灯矩阵 2x3(非眼, 仪表)
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      const lx = R * 0.42 + col * R * 0.16;
+      const ly = R * 0.05 + row * R * 0.15;
+      const idx = row * 3 + col;
+      const lit = ((Math.floor(e.animT * 5) + idx) % 4) === 0;
+      ctx.fillStyle = P.ink.strong;
+      ctx.fillRect(lx - R * 0.06, ly, R * 0.12, R * 0.1);
+      ctx.fillStyle = lit ? P.fault.red : P.screen.tealDark;
+      if (lit) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 6; }
+      ctx.fillRect(lx - R * 0.04, ly + 2, R * 0.08, R * 0.06);
+      ctx.shadowBlur = 0;
+    }
   }
-  // drooping mouth
+  // 故障喷口(替代下垂肉嘴): 召唤裂解体时的发光带
   const open = 0.2 + (e.mouth || 0) * 0.8;
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.4, R * 0.3, R * 0.1 + R * 0.22 * open, 0, 0, TAU);
-  inkFill(ctx, '#241a08', 3.4);
+  ctx.fillStyle = P.ink.strong;
+  ctx.fillRect(-R * 0.34, R * 0.36, R * 0.68, R * 0.1 + R * 0.22 * open);
   if (open > 0.5) {
-    ctx.fillStyle = `rgba(120,140,60,${(open - 0.5) * 0.9})`;
-    oval(ctx, 0, R * 0.4, R * 0.18, (R * 0.1 + R * 0.22 * open) * 0.55); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 10;
+    ctx.fillRect(-R * 0.26, R * 0.4, R * 0.52, R * 0.05 + R * 0.18 * open);
+    ctx.shadowBlur = 0;
   }
   ctx.restore();
 
@@ -1451,10 +1836,9 @@ function drawDuke(ctx, e) {
   ctx.restore();
 }
 
-/* --- shared: a chain of body segments trailing behind a head ---
-   Larry Jr., Chub and Scolex all move as one entity but read as a worm,
-   so they keep a ring buffer of past positions and we render it here. */
+/* --- shared: 多节行李/拖车节段(替代肉虫; Larry/Chub/Scolex 共用) --- */
 function drawWormBody(ctx, e, opt) {
+  const P = METRO_PALETTE;
   const segs = e.segs || [];
   const n = segs.length;
   for (let i = n - 1; i >= 0; i--) {
@@ -1465,153 +1849,225 @@ function drawWormBody(ctx, e, opt) {
     ctx.translate(s.x, s.y);
     shadowUnder(ctx, 0, rr * 0.8, rr * 0.85, 0.3);
     if (opt.armour) {
-      // Scolex: banded metal plates
-      oval(ctx, 0, 0, rr, rr * 0.92);
-      inkFill(ctx, i % 2 ? '#6b6f78' : '#565a63', 3.4);
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, rr * 0.62, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      // Scolex: 钻探列车的金属装甲节
+      ctx.fillStyle = i % 2 ? P.structure.hi : P.structure.mid;
+      ctx.fillRect(-rr, -rr * 0.78, rr * 2, rr * 1.56);
+      ctx.lineWidth = 3; ctx.strokeStyle = P.ink.strong;
+      ctx.strokeRect(-rr, -rr * 0.78, rr * 2, rr * 1.56);
+      // 警示带
+      ctx.fillStyle = P.warning.black;
+      ctx.fillRect(-rr, -rr * 0.2, rr * 2, 3);
+      ctx.fillStyle = P.warning.yellow;
+      for (let bx = -rr; bx < rr; bx += 5) ctx.fillRect(bx, -rr * 0.2, 2.5, 3);
+      // 侧灯
       for (const sd of [-1, 1]) {
-        ctx.fillStyle = '#3d4048';
-        oval(ctx, sd * rr * 0.6, 0, 2.6, 4); ctx.fill();
+        ctx.fillStyle = P.warning.black;
+        ctx.fillRect(sd * rr * 0.78 - 2, -1.5, 4, 8);
+        ctx.fillStyle = P.screen.teal;
+        ctx.fillRect(sd * rr * 0.78 - 1.4, -0.6, 2.8, 3);
       }
     } else {
-      blob(ctx, 0, 0, rr, i * 1.7 + 0.4, 10, 0.16);
-      inkFill(ctx, opt.color, 3.6);
-      sheen(ctx, 0, 0, rr, rr, 0.24);
-      if (opt.spots) {
-        for (let j = 0; j < 3; j++) {
-          const a = j * 2.1 + i;
-          ctx.fillStyle = opt.spotColor || 'rgba(70,30,20,0.4)';
-          oval(ctx, Math.cos(a) * rr * 0.45, Math.sin(a) * rr * 0.4, rr * 0.17, rr * 0.15); ctx.fill();
-        }
-      }
+      // Larry/Chub: 行李箱节段(替代肉节)
+      ctx.fillStyle = P.space.equipment;
+      ctx.fillRect(-rr, -rr * 0.78, rr * 2, rr * 1.56);
+      ctx.lineWidth = 3; ctx.strokeStyle = P.ink.strong;
+      ctx.strokeRect(-rr, -rr * 0.78, rr * 2, rr * 1.56);
+      // 节段连接磁吸接口
+      ctx.fillStyle = P.structure.hi;
+      ctx.fillRect(-rr - 2, -rr * 0.3, 4, rr * 0.6);
+      ctx.fillRect(rr - 2, -rr * 0.3, 4, rr * 0.6);
+      // 编号/状态屏(替代斑点)
+      ctx.fillStyle = P.warning.black;
+      ctx.fillRect(-rr * 0.36, -rr * 0.22, rr * 0.72, rr * 0.36);
+      ctx.fillStyle = opt.spotColor === 'rgba(150,60,50,0.4)' ? P.fault.red : P.screen.teal;
+      ctx.fillRect(-rr * 0.3, -rr * 0.16, rr * 0.6, rr * 0.24);
+      ctx.fillStyle = P.warning.black;
+      ctx.fillRect(-rr * 0.3, -rr * 0.05, rr * 0.6, 1.5);
+      // 角螺栓
+      ctx.fillStyle = P.ink.strong;
+      for (const bx of [-1, 1]) for (const by of [-1, 1]) ctx.fillRect(bx * rr * 0.82 - 1.5, by * rr * 0.6 - 1.5, 3, 3);
     }
     ctx.restore();
   }
-  // the vulnerable glowing tail tip
+  // 脆弱尾接口(替代发光肉尾): 闪烁故障灯
   if (opt.glowTail && n) {
     const s = segs[n - 1];
     const pulse = 0.5 + Math.sin(e.animT * 8) * 0.5;
     ctx.save();
     ctx.translate(s.x, s.y);
-    ctx.fillStyle = `rgba(255,${90 + pulse * 90},80,${0.55 + pulse * 0.4})`;
-    ctx.shadowColor = '#ff6a3a'; ctx.shadowBlur = 18;
-    oval(ctx, 0, 0, opt.r * 0.42, opt.r * 0.42); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 18;
+    ctx.fillRect(-opt.r * 0.34, -opt.r * 0.34, opt.r * 0.68, opt.r * 0.68);
     ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgba(255,${90 + pulse * 90},80,${0.55 + pulse * 0.4})`;
+    ctx.fillRect(-opt.r * 0.22, -opt.r * 0.22, opt.r * 0.44, opt.r * 0.44);
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(-opt.r * 0.12, -1, opt.r * 0.24, 2);
     ctx.restore();
   }
 }
 
-/* --- Larry Jr.: a fat pale worm that ricochets around the room --- */
+/* --- Larry: 多节行李输送带寄生体(替代肉虫) --- */
 function drawLarry(ctx, e) {
-  drawWormBody(ctx, e, { r: e.r, color: '#d9c59a', spots: true, spotColor: 'rgba(120,70,40,0.35)' });
+  const P = METRO_PALETTE;
+  drawWormBody(ctx, e, { r: e.r, color: P.structure.mid, spots: true, spotColor: 'rgba(70,30,20,0.4)' });
   const R = e.r;
   shadowUnder(ctx, e.x, e.y + R * 0.85, R * 0.95, 0.36);
   ctx.save();
   ctx.translate(e.x, e.y);
   const look = norm(e.aimX || 0, e.aimY || 1);
-  blob(ctx, 0, 0, R, 0.9, 11, 0.14);
-  inkFill(ctx, '#e6d3aa', 4);
-  sheen(ctx, 0, -R * 0.15, R, R, 0.3);
-  // a mean little pair of eyes and a permanently open O of a mouth
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * R * 0.36, -R * 0.24, R * 0.2, R * 0.22);
-    inkFill(ctx, '#f7f0e0', 3);
-    oval(ctx, sd * R * 0.36 + look.x * R * 0.07, -R * 0.24 + look.y * R * 0.07, R * 0.09, R * 0.11);
-    inkFill(ctx, OUTLINE, 0);
-  }
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.38, R * 0.3, R * 0.24 + Math.sin(e.animT * 6) * R * 0.05, 0, 0, TAU);
-  inkFill(ctx, '#2b0d0d', 3.4);
-  ctx.fillStyle = BLOOD;
-  oval(ctx, 0, R * 0.5, R * 0.16, R * 0.09); ctx.fill();
+  // 头节: 行李牵引车(替代肉头)
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-R, -R * 0.78, R * 2, R * 1.56);
+  ctx.lineWidth = 4; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R * 0.78, R * 2, R * 1.56);
+  // 警示条
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R, -R * 0.62, R * 2, 4);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R; bx < R; bx += 6) ctx.fillRect(bx, -R * 0.62, 3, 4);
+  // 三联扫描屏(替代对称双眼, 非对称: 左大屏+右上小屏+右下编号牌)
+  // 左: 大主扫描屏
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.85, -R * 0.4, R * 0.6, R * 0.42);
+  ctx.fillStyle = P.screen.teal;
+  ctx.fillRect(-R * 0.81 + look.x * R * 0.06, -R * 0.36, R * 0.5, R * 0.34);
+  // 扫描横线
+  ctx.fillStyle = P.ink.strong;
+  const sy = -R * 0.36 + ((e.animT * 30) % (R * 0.34));
+  ctx.fillRect(-R * 0.81, sy, R * 0.5, 1.5);
+  // 右上: 小扫描屏
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(R * 0.32, -R * 0.4, R * 0.32, R * 0.2);
+  ctx.fillStyle = P.fault.redDark;
+  ctx.fillRect(R * 0.35, -R * 0.37, R * 0.26, R * 0.14);
+  // 右下: 编号牌(非眼, 标签)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(R * 0.32, -R * 0.12, R * 0.32, R * 0.18);
+  ctx.fillStyle = P.text.secondary;
+  ctx.font = `${Math.floor(R * 0.12)}px ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText('L-07', R * 0.48, 0);
+  // 磁吸牵引口(替代血嘴): 闪烁
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.3, R * 0.32, R * 0.6, R * 0.28 + Math.sin(e.animT * 6) * R * 0.05);
+  ctx.fillStyle = P.fault.redDark;
+  ctx.fillRect(-R * 0.24, R * 0.36, R * 0.48, R * 0.2);
+  ctx.fillStyle = P.fault.red;
+  ctx.shadowColor = P.fault.red; ctx.shadowBlur = 4;
+  ctx.fillRect(-R * 0.16, R * 0.4, R * 0.32, R * 0.12);
+  ctx.shadowBlur = 0;
   ctx.restore();
 }
 
-/* --- Chub: three enormous sausages that line up and charge --- */
+/* --- Chub: 失控行李拖车(替代肉虫; 楔形防撞梁) --- */
 function drawChub(ctx, e) {
-  drawWormBody(ctx, e, { r: e.r, color: '#c58f7a', spots: true, spotColor: 'rgba(150,60,50,0.4)' });
+  const P = METRO_PALETTE;
+  drawWormBody(ctx, e, { r: e.r, color: P.structure.mid, spots: true, spotColor: 'rgba(150,60,50,0.4)' });
   const R = e.r;
   const chomp = e.state === 'chargeUp' || e.state === 'charge';
   shadowUnder(ctx, e.x, e.y + R * 0.85, R, 0.4);
   ctx.save();
   ctx.translate(e.x, e.y);
   const look = norm(e.aimX || 0, e.aimY || 1);
-  blob(ctx, 0, 0, R, 0.4, 12, 0.12);
-  inkFill(ctx, '#d6a186', 4.4);
-  sheen(ctx, 0, -R * 0.2, R, R, 0.28);
-  // fat rolls
-  ctx.strokeStyle = 'rgba(110,50,40,0.3)'; ctx.lineWidth = 3;
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath(); ctx.arc(0, -R * 0.1, R * (0.5 + i * 0.24), 0.5, Math.PI - 0.5); ctx.stroke();
-  }
-  // tiny angry eyes buried in fat
-  for (const sd of [-1, 1]) {
-    ctx.fillStyle = 'rgba(120,60,50,0.5)';
-    oval(ctx, sd * R * 0.34, -R * 0.3, R * 0.17, R * 0.13); ctx.fill();
-    oval(ctx, sd * R * 0.34 + look.x * R * 0.04, -R * 0.3, R * 0.09, R * 0.09);
-    inkFill(ctx, '#f2e8d6', 2.4);
-    oval(ctx, sd * R * 0.34 + look.x * R * 0.06, -R * 0.3, R * 0.045, R * 0.05);
-    inkFill(ctx, OUTLINE, 0);
-  }
-  // a mouth full of tombstone teeth that gapes before a charge
-  const open = chomp ? R * 0.34 : R * 0.14;
+  // 楔形防撞车头(替代肉头)
+  ctx.fillStyle = P.warning.black;
   ctx.beginPath();
-  ctx.ellipse(0, R * 0.36, R * 0.42, open, 0, 0, TAU);
-  inkFill(ctx, '#2a0a0a', 3.6);
-  ctx.fillStyle = '#efe3cc';
-  for (let i = -2; i <= 2; i++) {
+  ctx.moveTo(R, 0);
+  ctx.lineTo(R * 0.4, -R * 0.78);
+  ctx.lineTo(-R, -R * 0.7);
+  ctx.lineTo(-R, R * 0.7);
+  ctx.lineTo(R * 0.4, R * 0.78);
+  ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  // 黄黑警示楔
+  ctx.fillStyle = P.warning.yellow;
+  for (let i = 0; i < 5; i++) {
     ctx.beginPath();
-    ctx.moveTo(i * R * 0.15 - R * 0.05, R * 0.36 - open);
-    ctx.lineTo(i * R * 0.15 + R * 0.05, R * 0.36 - open);
-    ctx.lineTo(i * R * 0.15, R * 0.36 - open + R * 0.14);
+    ctx.moveTo(R * (0.95 - i * 0.12), 0);
+    ctx.lineTo(R * (0.4 - i * 0.06), -R * 0.7);
+    ctx.lineTo(R * (0.28 - i * 0.06), -R * 0.6);
+    ctx.lineTo(R * (0.83 - i * 0.12), 0);
     ctx.closePath(); ctx.fill();
   }
+  // 车头灯(替代肉眼): 蓄力变红
+  for (const sd of [-1, 1]) {
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(sd * R * 0.5 - R * 0.13, -R * 0.3, R * 0.26, R * 0.22);
+    ctx.fillStyle = chomp ? P.fault.red : P.warning.yellow;
+    if (chomp) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 8; }
+    ctx.fillRect(sd * R * 0.5 - R * 0.1, -R * 0.27, R * 0.2, R * 0.16);
+    ctx.shadowBlur = 0;
+  }
+  // 车钩口(替代血牙嘴)
+  const open = chomp ? R * 0.3 : R * 0.12;
+  ctx.fillStyle = P.ink.strong;
+  ctx.fillRect(-R * 0.4, -open, R * 0.3, open * 2);
+  ctx.fillStyle = P.fault.redDark;
+  ctx.fillRect(-R * 0.36, -open + 3, R * 0.22, open * 2 - 6);
   ctx.restore();
 }
 
-/* --- Gurdy: a wall of tumours pinned to the top of the room --- */
+/* --- Gurdy: 固定式旋转护罩检修炮塔(替代肉瘤墙) --- */
 function drawGurdy(ctx, e) {
+  const P = METRO_PALETTE;
   const R = e.r;
   shadowUnder(ctx, e.x, e.y + R * 0.8, R * 1.05, 0.4);
   ctx.save();
   ctx.translate(e.x, e.y);
   const breathe = 1 + Math.sin(e.animT * 2.2) * 0.03;
   ctx.scale(breathe, 2 - breathe);
-  blob(ctx, 0, 0, R, 2.4, 15, 0.2);
-  inkFill(ctx, '#9e7d5c', 5);
-  sheen(ctx, 0, -R * 0.2, R, R, 0.22);
-  // the field of boils that is basically all Gurdy is
+  // 主体: 圆形基座(替代肉墙)
+  ctx.fillStyle = P.structure.mid;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = P.ink.strong; ctx.stroke();
+  // 旋转外圈护罩(替代肉瘤)
   const rr = makeRng(0x6d51);
-  for (let i = 0; i < 22; i++) {
-    const a = rr.range(0, TAU), d = rr.range(0.15, 0.85) * R;
-    const br = rr.range(0.06, 0.15) * R;
-    const bx = Math.cos(a) * d, by = Math.sin(a) * d * 0.85;
-    oval(ctx, bx, by, br, br * 0.92);
-    inkFill(ctx, rr.chance(0.35) ? '#b8563f' : '#b18f68', 2.4);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
-    oval(ctx, bx - br * 0.3, by - br * 0.35, br * 0.3, br * 0.26); ctx.fill();
+  ctx.save();
+  ctx.rotate(e.animT * 0.6);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    const bx = Math.cos(a) * R * 0.7, by = Math.sin(a) * R * 0.7;
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(a);
+    ctx.fillStyle = i % 2 ? P.structure.hi : P.space.equipment;
+    ctx.fillRect(-R * 0.12, -R * 0.1, R * 0.24, R * 0.2);
+    ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 1.6;
+    ctx.strokeRect(-R * 0.12, -R * 0.1, R * 0.24, R * 0.2);
+    // 状态灯
+    ctx.fillStyle = rr.chance(0.35) ? P.fault.red : P.screen.teal;
+    ctx.fillRect(-1.5, -1.5, 3, 3);
+    ctx.restore();
   }
-  // face: sunken pit eyes and a wide letterbox mouth
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * R * 0.3, -R * 0.24, R * 0.15, R * 0.17);
-    inkFill(ctx, '#100a06', 0);
-    ctx.fillStyle = `rgba(255,200,120,${0.5 + Math.sin(e.animT * 4) * 0.3})`;
-    oval(ctx, sd * R * 0.3, -R * 0.24, R * 0.06, R * 0.07); ctx.fill();
+  ctx.restore();
+  // 中央多孔喷口(替代脸)
+  ctx.fillStyle = P.warning.black;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.5, 0, TAU); ctx.fill();
+  ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 2.5; ctx.stroke();
+  // 多孔炮口(替代眼嘴)
+  const nozzles = [[0, -R * 0.28], [-R * 0.26, -R * 0.1], [R * 0.26, -R * 0.1],
+                   [-R * 0.26, R * 0.14], [R * 0.26, R * 0.14], [0, R * 0.3]];
+  for (const nz of nozzles) {
+    ctx.fillStyle = P.ink.strong;
+    ctx.fillRect(nz[0] - R * 0.07, nz[1] - R * 0.06, R * 0.14, R * 0.12);
+    const lit = e.tell > 0 && (Math.sin(e.animT * 12 + nz[0]) > 0);
+    ctx.fillStyle = lit ? P.fault.red : P.fault.redDark;
+    if (lit) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 6; }
+    ctx.fillRect(nz[0] - R * 0.05, nz[1] - R * 0.04, R * 0.1, R * 0.08);
+    ctx.shadowBlur = 0;
   }
-  const open = 0.12 + (e.mouth || 0) * 0.3;
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.3, R * 0.4, R * open, 0, 0, TAU);
-  inkFill(ctx, '#200c06', 3.6);
+  // 中央蓄能灯(替代蓄力红光)
   if (e.tell > 0) {
-    ctx.fillStyle = `rgba(255,80,60,${0.4 + Math.sin(e.animT * 24) * 0.35})`;
-    oval(ctx, 0, R * 0.3, R * 0.24, R * open * 0.6); ctx.fill();
+    ctx.fillStyle = `rgba(224,74,74,${0.4 + Math.sin(e.animT * 24) * 0.35})`;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.16, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
   }
   ctx.restore();
 }
 
-/* --- Monstro II: Monstro gone grey, with a brimstone gullet --- */
+/* --- Monstro II: 重型维护压力机(替代灰肉怪; 双层机架+泄压阀) --- */
 function drawMonstroII(ctx, e) {
+  const P = METRO_PALETTE;
   const air = e.airH || 0;
   const sq = e.squash || 1;
   const R = e.r;
@@ -1619,133 +2075,172 @@ function drawMonstroII(ctx, e) {
   ctx.save();
   ctx.translate(e.x, e.y - air);
   ctx.scale(sq, 2 - sq);
-  blob(ctx, 0, 0, R, 1.9, 13, 0.15);
-  inkFill(ctx, '#8b8f86', 5);
-  sheen(ctx, 0, -R * 0.2, R, R, 0.2);
-  // stitched scar across the crown
-  ctx.strokeStyle = 'rgba(40,20,16,0.6)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-R * 0.6, -R * 0.55); ctx.quadraticCurveTo(0, -R * 0.78, R * 0.6, -R * 0.5); ctx.stroke();
+  // 双层悬挂机架(替代灰肉头)
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-R, -R, R * 2, R * 2);
+  ctx.lineWidth = 5; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R, R * 2, R * 2);
+  // 上层机架分隔
+  ctx.fillStyle = P.space.equipment;
+  ctx.fillRect(-R * 0.9, -R * 0.9, R * 1.8, R * 0.5);
+  ctx.strokeRect(-R * 0.9, -R * 0.9, R * 1.8, R * 0.5);
+  // 焊接缝(替代缝合疤)
+  ctx.strokeStyle = P.ink.soft; ctx.lineWidth = 1.6;
   for (let i = -3; i <= 3; i++) {
     ctx.beginPath();
-    ctx.moveTo(i * R * 0.18, -R * 0.7); ctx.lineTo(i * R * 0.18, -R * 0.46);
-    ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.moveTo(i * R * 0.24, -R * 0.9); ctx.lineTo(i * R * 0.24, -R * 0.4);
+    ctx.stroke();
   }
-  // one blind milky eye, one red
+  // 四个泄压阀(替代双眼)
   const look = norm(e.aimX || 0, e.aimY || 1);
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * R * 0.34, -R * 0.18, R * 0.2, R * 0.22);
-    inkFill(ctx, sd < 0 ? '#d9d4c4' : '#f7f0e0', 3.4);
-    oval(ctx, sd * R * 0.34 + look.x * R * 0.07, -R * 0.18 + look.y * R * 0.07, R * 0.09, R * 0.1);
-    inkFill(ctx, sd < 0 ? '#9aa0a0' : '#7a0e12', 0);
+  for (const vx of [-1, 1]) for (const vy of [-1, 1]) {
+    ctx.fillStyle = P.ink.strong;
+    ctx.beginPath(); ctx.arc(vx * R * 0.5, vy * R * 0.45, R * 0.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = P.fault.redDark;
+    ctx.beginPath(); ctx.arc(vx * R * 0.5, vy * R * 0.45, R * 0.14, 0, TAU); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 4;
+    ctx.beginPath(); ctx.arc(vx * R * 0.5 + look.x * R * 0.05, vy * R * 0.45 + look.y * R * 0.05, R * 0.08, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
   }
-  // gullet: glows white-hot while the brimstone charges
+  // 中央压力口(替代血嘴+牙)
   const open = 0.14 + (e.mouth || 0) * 0.36;
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.36, R * 0.46, R * open, 0, 0, TAU);
-  inkFill(ctx, '#180404', 4);
-  ctx.fillStyle = '#e8dcc4';
+  ctx.fillStyle = P.ink.strong;
+  ctx.fillRect(-R * 0.46, R * 0.18 - R * open, R * 0.92, R * open * 2);
+  // 压力齿(机械卡爪)
+  ctx.fillStyle = P.structure.hi;
   for (let i = -3; i <= 3; i++) {
-    ctx.beginPath();
-    ctx.moveTo(i * R * 0.13 - R * 0.05, R * 0.36 - R * open);
-    ctx.lineTo(i * R * 0.13 + R * 0.05, R * 0.36 - R * open);
-    ctx.lineTo(i * R * 0.13, R * 0.36 - R * open + R * 0.13);
-    ctx.closePath(); ctx.fill();
+    ctx.fillRect(i * R * 0.26 - R * 0.05, R * 0.18 - R * open - 3, R * 0.1, 4);
+    ctx.fillRect(i * R * 0.26 - R * 0.05, R * 0.18 + R * open - 1, R * 0.1, 4);
   }
+  // brim 蓄力: 红色过载
   if (e.state === 'brimCharge' || e.state === 'brim') {
     const k = e.state === 'brim' ? 1 : 1 - (e.st || 0) / 0.9;
-    ctx.fillStyle = `rgba(255,${50 + k * 60},${40 + k * 40},${0.5 + k * 0.5})`;
-    ctx.shadowColor = '#ff2222'; ctx.shadowBlur = 22 * k;
-    oval(ctx, 0, R * 0.36, R * 0.28 * k + 3, R * 0.22 * k + 3); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    ctx.shadowColor = P.fault.red; ctx.shadowBlur = 22 * k;
+    ctx.beginPath(); ctx.arc(0, R * 0.18, R * 0.28 * k + 3, 0, TAU); ctx.fill();
     ctx.shadowBlur = 0;
+    // 红色网格锁定(§3)
+    ctx.strokeStyle = `rgba(224,74,74,${0.6 * k})`;
+    ctx.lineWidth = 1.4; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.arc(0, R * 0.18, R * 0.7, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
   }
   ctx.restore();
 }
 
-/* --- Mom: a colossal leg that stomps out of the ceiling --- */
+/* --- Mom: 车门网络异常(替代肉腿踩踏; 多尺寸车门框) --- */
 function drawMom(ctx, e) {
-  // Cap how far up the foot is *drawn* so it never disappears into the top
+  const P = METRO_PALETTE;
+  // Cap how far up the door is *drawn* so it never disappears into the top
   // wall — you have to be able to see what is about to land on you.
   const air = Math.min(e.airH || 0, Math.max(60, e.y - IN_Y0 - 30));
   const R = e.r;
-  // The shadow is the whole tell: it shrinks as the foot comes down.
+  // 扫描定位影(替代肉腿阴影): 黄黑锁定框
   const sh = R * (1.05 - air * 0.0016);
-  ctx.fillStyle = `rgba(0,0,0,${0.2 + (1 - Math.min(1, air / 300)) * 0.32})`;
-  oval(ctx, e.x, e.y + R * 0.5, sh, sh * 0.42); ctx.fill();
+  ctx.strokeStyle = P.fault.red;
+  ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+  ctx.strokeRect(e.x - sh, e.y + R * 0.1 - sh * 0.42, sh * 2, sh * 0.84);
+  ctx.setLineDash([]);
+  ctx.fillStyle = `rgba(224,74,74,${0.18 + (1 - Math.min(1, air / 300)) * 0.3})`;
+  ctx.fillRect(e.x - sh, e.y + R * 0.1 - sh * 0.42, sh * 2, sh * 0.84);
 
   ctx.save();
   ctx.translate(e.x, e.y - air);
-  // leg disappearing up out of frame
-  const lg = ctx.createLinearGradient(0, -R * 6, 0, 0);
-  lg.addColorStop(0, '#8d5f68');
-  lg.addColorStop(1, '#e2c3b0');
-  ctx.fillStyle = lg;
-  ctx.beginPath();
-  ctx.moveTo(-R * 0.5, -R * 8);
-  ctx.lineTo(R * 0.5, -R * 8);
-  ctx.quadraticCurveTo(R * 0.66, -R * 1.4, R * 0.62, -R * 0.2);
-  ctx.lineTo(-R * 0.62, -R * 0.2);
-  ctx.quadraticCurveTo(-R * 0.66, -R * 1.4, -R * 0.5, -R * 8);
-  ctx.closePath();
-  inkFill(ctx, lg, 5);
-  // The foot itself, seen from above: wide at the ball, narrow at the heel.
+  // 升降液压柱(替代肉腿)
+  ctx.fillStyle = P.structure.hi;
+  ctx.fillRect(-R * 0.32, -R * 8, R * 0.64, R * 8);
+  ctx.fillStyle = P.ink.strong;
+  for (let i = 0; i < 8; i++) ctx.fillRect(-R * 0.34, -R * (i + 1) + 2, R * 0.68, 3);
+  // 车门框主体(替代肉脚)
   ctx.save();
   ctx.translate(0, R * 0.1);
-  ctx.beginPath();
-  ctx.moveTo(-R * 0.78, -R * 0.34);
-  ctx.quadraticCurveTo(-R * 0.98, R * 0.16, -R * 0.42, R * 0.72);
-  ctx.quadraticCurveTo(0, R * 1.02, R * 0.42, R * 0.72);
-  ctx.quadraticCurveTo(R * 0.98, R * 0.16, R * 0.78, -R * 0.34);
-  ctx.quadraticCurveTo(0, -R * 0.72, -R * 0.78, -R * 0.34);
-  ctx.closePath();
-  inkFill(ctx, '#f0d9c6', 5);
-  sheen(ctx, 0, -R * 0.1, R * 0.85, R * 0.7, 0.3);
-  // the arch, shaded so the sole reads as a sole
-  ctx.fillStyle = 'rgba(160,110,100,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.28, R * 0.42, R * 0.3, 0, 0, TAU);
-  ctx.fill();
-  // one thin black strap across the top of the foot
-  ctx.strokeStyle = '#1c1418'; ctx.lineWidth = R * 0.13;
-  ctx.beginPath();
-  ctx.moveTo(-R * 0.74, -R * 0.16);
-  ctx.quadraticCurveTo(0, -R * 0.02, R * 0.74, -R * 0.16);
-  ctx.stroke();
-  // toes across the front, biggest to smallest
-  for (let i = -2; i <= 2; i++) {
-    const s = 1 - Math.abs(i) * 0.16;
-    const tx = i * R * 0.28;
-    oval(ctx, tx, -R * 0.5, R * 0.13 * s, R * 0.11 * s);
-    inkFill(ctx, '#f7e6d6', 2.6);
-    ctx.fillStyle = '#c0505a';
-    oval(ctx, tx, -R * 0.53, R * 0.07 * s, R * 0.05 * s); ctx.fill();
+  // 多尺寸叠加门框(§3)
+  for (let fi = 0; fi < 3; fi++) {
+    const k = 1 - fi * 0.18;
+    ctx.fillStyle = fi === 0 ? P.warning.black : P.structure.mid;
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.78 * k, -R * 0.34 * k);
+    ctx.quadraticCurveTo(-R * 0.98 * k, R * 0.16 * k, -R * 0.42 * k, R * 0.72 * k);
+    ctx.quadraticCurveTo(0, R * 1.02 * k, R * 0.42 * k, R * 0.72 * k);
+    ctx.quadraticCurveTo(R * 0.98 * k, R * 0.16 * k, R * 0.78 * k, -R * 0.34 * k);
+    ctx.quadraticCurveTo(0, -R * 0.72 * k, -R * 0.78 * k, -R * 0.34 * k);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 3; ctx.stroke();
   }
+  // 门内青绿噪点(替代脚背): 扫描线
+  ctx.fillStyle = P.screen.tealDark;
+  ctx.beginPath();
+  ctx.moveTo(-R * 0.62, -R * 0.18);
+  ctx.quadraticCurveTo(-R * 0.82, R * 0.16, -R * 0.32, R * 0.6);
+  ctx.quadraticCurveTo(0, R * 0.86, R * 0.32, R * 0.6);
+  ctx.quadraticCurveTo(R * 0.82, R * 0.16, R * 0.62, -R * 0.18);
+  ctx.quadraticCurveTo(0, -R * 0.5, -R * 0.62, -R * 0.18);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = P.screen.teal; ctx.lineWidth = 1.4;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.55, i * R * 0.16); ctx.lineTo(R * 0.55, i * R * 0.16);
+    ctx.stroke();
+  }
+  // 警示门梁(替代脚趾带)
+  ctx.fillStyle = P.warning.yellow;
+  ctx.fillRect(-R * 0.72, -R * 0.42, R * 1.44, R * 0.1);
+  ctx.fillStyle = P.warning.black;
+  for (let bx = -R * 0.72; bx < R * 0.72; bx += 8) ctx.fillRect(bx, -R * 0.42, 4, R * 0.1);
   ctx.restore();
   ctx.restore();
 
-  // the eye she pokes through a door while the leg is up
+  // 门内多点扫描传感器阵列(替代门后肉眼/窥视眼)
+  // 横向排开的多个矩形扫描节点, 整组按顺序点亮, 无中央追踪瞳孔
   if (e.eye) {
     ctx.save();
     ctx.translate(e.eye.x, e.eye.y);
-    const look = norm(e.aimX || 0, e.aimY || 1);
-    oval(ctx, 0, 0, 26, 22);
-    inkFill(ctx, '#f4ece0', 4);
-    oval(ctx, look.x * 8, look.y * 7, 11, 11);
-    inkFill(ctx, '#3e6f9e', 3);
-    oval(ctx, look.x * 9, look.y * 8, 5, 5);
-    inkFill(ctx, OUTLINE, 0);
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    oval(ctx, -5, -6, 3.4, 3); ctx.fill();
+    const alert = (e.aimX || e.aimY) ? 1 : 0;
+    // 传感器支架
+    ctx.fillStyle = P.warning.black;
+    ctx.fillRect(-32, -8, 64, 16);
+    ctx.strokeStyle = P.fault.red; ctx.lineWidth = 2; ctx.strokeRect(-32, -8, 64, 16);
+    // 警示带
+    ctx.fillStyle = P.warning.yellow;
+    for (let bx = -30; bx < 30; bx += 6) ctx.fillRect(bx, -8, 3, 2);
+    // 四路扫描节点(依次脉冲, 替代单个瞳孔)
+    const nodes = 4;
+    for (let i = 0; i < nodes; i++) {
+      const nx = -24 + i * 16;
+      const active = ((Math.floor(e.animT * 3) + i) % nodes) === 0;
+      ctx.fillStyle = P.ink.strong;
+      ctx.fillRect(nx - 5, -4, 10, 8);
+      ctx.fillStyle = active ? P.fault.red : P.screen.tealDark;
+      if (active) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 8; }
+      ctx.fillRect(nx - 3, -2, 6, 4);
+      ctx.shadowBlur = 0;
+      if (alert && active) {
+        ctx.fillStyle = P.fault.red;
+        ctx.fillRect(nx - 1, -6, 2, 12);
+      }
+    }
+    // 顶部状态读数(非眼部, 仪表文字)
+    ctx.fillStyle = P.text.secondary;
+    ctx.font = '7px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('SCAN', 0, -12);
     ctx.restore();
   }
 }
 
-/* --- Scolex: an armoured worm; only the blinking tail can be hurt --- */
+/* --- Scolex: 钻探列车(替代肉虫; 钻头车头, 仅尾接口可击毁) --- */
 function drawScolex(ctx, e) {
+  const P = METRO_PALETTE;
   if (e.buried) {
-    // just a mound of churned earth tracking under the floor
+    // 地下位移的信号回声(替代翻土堆)
     ctx.save();
     ctx.globalAlpha = 0.7;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.strokeStyle = P.fault.red; ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    blob(ctx, e.x, e.y, e.r * 0.9, e.animT * 3, 9, 0.3); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(224,74,74,${0.25 + Math.sin(e.animT * 6) * 0.15})`;
     blob(ctx, e.x, e.y, e.r * 0.9, e.animT * 3, 9, 0.3); ctx.fill();
     ctx.restore();
     return;
@@ -1757,39 +2252,46 @@ function drawScolex(ctx, e) {
   ctx.translate(e.x, e.y);
   const ang = Math.atan2(e.vy || 0, e.vx || 1);
   ctx.rotate(ang);
-  // drill head
+  // 钻头车头(替代肉头)
+  ctx.fillStyle = P.structure.hi;
   ctx.beginPath();
   ctx.moveTo(R * 1.15, 0);
   ctx.quadraticCurveTo(R * 0.3, -R * 0.95, -R * 0.7, -R * 0.7);
   ctx.lineTo(-R * 0.7, R * 0.7);
   ctx.quadraticCurveTo(R * 0.3, R * 0.95, R * 1.15, 0);
   ctx.closePath();
-  inkFill(ctx, '#7a7f88', 4.4);
-  const mg = ctx.createLinearGradient(0, -R, 0, R);
-  mg.addColorStop(0, 'rgba(255,255,255,0.32)');
-  mg.addColorStop(1, 'rgba(0,0,0,0.34)');
-  ctx.fillStyle = mg; ctx.fill();
-  // drill grooves
-  ctx.strokeStyle = 'rgba(20,20,26,0.6)'; ctx.lineWidth = 2.4;
+  ctx.lineWidth = 4.4; ctx.strokeStyle = P.ink.strong;
+  ctx.fill(); ctx.stroke();
+  // 钻头纹(替代钻头槽)
+  ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 2.4;
   for (let i = 0; i < 3; i++) {
     ctx.beginPath();
     ctx.moveTo(R * (0.9 - i * 0.35), -R * (0.3 + i * 0.16));
     ctx.lineTo(R * (0.9 - i * 0.35), R * (0.3 + i * 0.16));
     ctx.stroke();
   }
-  ctx.fillStyle = '#c8302e';
-  oval(ctx, -R * 0.2, 0, R * 0.16, R * 0.16); ctx.fill();
+  // 警示边
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.7, -R * 0.16, R * 0.3, R * 0.32);
+  ctx.fillStyle = P.warning.yellow;
+  for (let by = -R * 0.16; by < R * 0.16; by += 4) ctx.fillRect(-R * 0.7, by, R * 0.3, 2);
+  // 故障扫描眼(替代肉眼)
+  ctx.fillStyle = P.fault.red;
+  ctx.shadowColor = P.fault.red; ctx.shadowBlur = 8;
+  ctx.fillRect(-R * 0.34, -R * 0.1, R * 0.18, R * 0.2);
+  ctx.shadowBlur = 0;
   ctx.restore();
 }
 
-/* --- Mom's Heart: a vast heart hanging in a curtain of flesh --- */
+/* --- MomsHeart: 控制中心脉冲电源模块(替代肉心; 四向散热+波形屏) --- */
 function drawMomsHeart(ctx, e) {
+  const P = METRO_PALETTE;
   const R = e.r;
   const beat = 1 + Math.sin(e.animT * (e.rage ? 7 : 4.4)) * 0.06;
   ctx.save();
   ctx.translate(e.x, e.y);
-  // the arteries it hangs from
-  ctx.strokeStyle = '#7d1e26'; ctx.lineWidth = R * 0.22; ctx.lineCap = 'round';
+  // 悬挂电缆束(替代动脉)
+  ctx.strokeStyle = P.structure.hi; ctx.lineWidth = R * 0.22; ctx.lineCap = 'round';
   for (const sd of [-1, 0, 1]) {
     ctx.beginPath();
     ctx.moveTo(sd * R * 0.4, -R * 0.6);
@@ -1797,86 +2299,162 @@ function drawMomsHeart(ctx, e) {
     ctx.stroke();
   }
   ctx.scale(beat, beat);
-  // the heart
-  ctx.beginPath();
-  ctx.moveTo(0, R * 0.95);
-  ctx.bezierCurveTo(-R * 1.35, R * 0.1, -R * 0.85, -R * 0.95, 0, -R * 0.32);
-  ctx.bezierCurveTo(R * 0.85, -R * 0.95, R * 1.35, R * 0.1, 0, R * 0.95);
-  ctx.closePath();
-  inkFill(ctx, e.rage ? '#8f1b2c' : '#b02330', 5.5);
-  const hg = ctx.createRadialGradient(-R * 0.3, -R * 0.3, R * 0.1, 0, 0, R * 1.2);
-  hg.addColorStop(0, 'rgba(255,190,190,0.32)');
-  hg.addColorStop(1, 'rgba(0,0,0,0.34)');
-  ctx.fillStyle = hg; ctx.fill();
-  // surface veins
-  ctx.strokeStyle = 'rgba(60,6,14,0.5)'; ctx.lineWidth = 3;
+  // 主体: 电源模块(替代肉心)
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-R, -R * 0.85, R * 2, R * 1.85);
+  ctx.lineWidth = 5; ctx.strokeStyle = P.ink.strong;
+  ctx.strokeRect(-R, -R * 0.85, R * 2, R * 1.85);
+  // 四向散热片(替代血管)
+  ctx.fillStyle = P.structure.hi;
   for (const sd of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(sd * R * 0.15, -R * 0.3);
-    ctx.quadraticCurveTo(sd * R * 0.7, R * 0.05, sd * R * 0.45, R * 0.7);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(sd * R * 0.3, -R * 0.1);
-    ctx.quadraticCurveTo(sd * R * 0.85, R * 0.25, sd * R * 0.7, R * 0.45);
-    ctx.stroke();
+    ctx.fillRect(sd * R * 1.05, -R * 0.5, R * 0.18, R * 1.2);
   }
-  // the single eye set into it
-  const look = norm(e.aimX || 0, e.aimY || 1);
-  oval(ctx, 0, -R * 0.05, R * 0.3, R * 0.3);
-  inkFill(ctx, '#f2e6d4', 4);
-  oval(ctx, look.x * R * 0.1, -R * 0.05 + look.y * R * 0.1, R * 0.14, R * 0.14);
-  inkFill(ctx, '#7a0e12', 0);
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  oval(ctx, -R * 0.1, -R * 0.16, R * 0.06, R * 0.05); ctx.fill();
+  ctx.fillRect(-R * 0.8, -R * 1.05, R * 1.6, R * 0.18);
+  ctx.fillRect(-R * 0.8, R * 0.9, R * 1.6, R * 0.18);
+  // 警示带
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.9, -R * 0.7, R * 1.8, 5);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R * 0.9; bx < R * 0.9; bx += 7) ctx.fillRect(bx, -R * 0.7, 3.5, 5);
+  // 中央跳动波形屏(替代肉眼)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.7, -R * 0.4, R * 1.4, R * 0.8);
+  ctx.fillStyle = e.rage ? P.fault.red : P.screen.teal;
+  if (e.rage) { ctx.shadowColor = P.fault.red; ctx.shadowBlur = 10; }
+  // 跳动波形(随危险等级振幅)
+  const amp = (e.rage ? 0.3 : 0.15) * R * beat;
+  ctx.beginPath();
+  ctx.moveTo(-R * 0.6, 0);
+  for (let x = -R * 0.6; x <= R * 0.6; x += 4) {
+    const phase = (x / R) * 6 + e.animT * (e.rage ? 8 : 4);
+    const y = Math.sin(phase) * amp - Math.abs(Math.sin(phase * 0.5)) * amp * 0.6;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineWidth = 2.4; ctx.strokeStyle = e.rage ? P.fault.red : P.screen.teal; ctx.stroke();
+  ctx.shadowBlur = 0;
+  // 状态文字
+  ctx.fillStyle = P.text.secondary;
+  ctx.font = `${Math.floor(R * 0.14)}px ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText(e.rage ? 'OVERLOAD' : 'PULSE', 0, R * 0.62);
   ctx.restore();
 }
 
-/* --- Hush: a colossal grey embryo, dead-eyed and dripping --- */
+/* --- Hush: 广播回声投影(替代灰胚胎; 多层扬声器+错位字幕) --- */
 function drawHush(ctx, e) {
+  const P = METRO_PALETTE;
   const R = e.r;
   const drift = Math.sin(e.animT * 1.6) * 4;
-  shadowUnder(ctx, e.x, e.y + R * 0.85, R * 0.95, 0.3);
+  shadowUnder(ctx, e.x, e.y + R * 0.95, R * 1.05, 0.3);
   ctx.save();
   ctx.translate(e.x, e.y + drift);
-  // halo of cold light
+  // 冷光晕(原作保留, 改青绿)
   const gg = ctx.createRadialGradient(0, 0, R * 0.5, 0, 0, R * 1.7);
-  gg.addColorStop(0, 'rgba(140,230,255,0.22)');
-  gg.addColorStop(1, 'rgba(140,230,255,0)');
+  gg.addColorStop(0, 'rgba(67,214,197,0.22)');
+  gg.addColorStop(1, 'rgba(67,214,197,0)');
   ctx.fillStyle = gg;
   ctx.beginPath(); ctx.arc(0, 0, R * 1.7, 0, TAU); ctx.fill();
 
-  blob(ctx, 0, 0, R, 0.7, 13, 0.1);
-  inkFill(ctx, '#c9cfd2', 5);
-  sheen(ctx, 0, -R * 0.25, R, R, 0.3);
-  // skull sutures
-  ctx.strokeStyle = 'rgba(90,105,115,0.5)'; ctx.lineWidth = 2.6;
-  ctx.beginPath(); ctx.moveTo(0, -R); ctx.quadraticCurveTo(R * 0.12, -R * 0.5, 0, -R * 0.2); ctx.stroke();
-  for (const sd of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(0, -R * 0.55);
-    ctx.quadraticCurveTo(sd * R * 0.45, -R * 0.72, sd * R * 0.82, -R * 0.42);
-    ctx.stroke();
-  }
-  // huge black eyes weeping
-  const look = norm(e.aimX || 0, e.aimY || 1);
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * R * 0.36, -R * 0.06, R * 0.24, R * 0.28);
-    inkFill(ctx, '#e8eef0', 4);
-    oval(ctx, sd * R * 0.36 + look.x * R * 0.08, -R * 0.06 + look.y * R * 0.09, R * 0.13, R * 0.15);
-    inkFill(ctx, '#0e1418', 0);
-    ctx.fillStyle = 'rgba(150,230,255,0.6)';
-    oval(ctx, sd * R * 0.36, R * 0.2 + Math.sin(e.animT * 2 + sd) * R * 0.03, R * 0.05, R * 0.11); ctx.fill();
-  }
-  // slack, downturned mouth
-  ctx.strokeStyle = OUTLINE; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  // —— 广播回声投影: 垂直堆叠的水平扬声器格栅阵列(替代颅骨/肉胚)
+  // 非对称: 上窄下宽的梯形投影柱, 整体左偏移
+  const skew = Math.sin(e.animT * 1.2) * R * 0.06;
+  ctx.save();
+  ctx.translate(skew, 0);
+  // 投影柱外壳(深蓝灰)
+  ctx.fillStyle = P.space.equipment;
   ctx.beginPath();
-  ctx.moveTo(-R * 0.26, R * 0.5);
-  ctx.quadraticCurveTo(0, R * 0.4 + (e.mouth || 0) * R * 0.3, R * 0.26, R * 0.5);
-  ctx.stroke();
-  if ((e.mouth || 0) > 0.4) {
-    ctx.beginPath();
-    ctx.ellipse(0, R * 0.55, R * 0.2, R * 0.14 * e.mouth, 0, 0, TAU);
-    inkFill(ctx, '#0c1218', 3);
+  ctx.moveTo(-R * 0.7, -R * 1.05);
+  ctx.lineTo(R * 0.78, -R * 1.0);
+  ctx.lineTo(R * 0.96, R * 1.0);
+  ctx.lineTo(-R * 0.88, R * 1.05);
+  ctx.closePath();
+  ctx.lineWidth = 5; ctx.strokeStyle = P.ink.strong;
+  ctx.fill(); ctx.stroke();
+  // 警示边框(仅顶部)
+  ctx.fillStyle = P.warning.black;
+  ctx.fillRect(-R * 0.74, -R * 1.08, R * 1.52, R * 0.1);
+  ctx.fillStyle = P.warning.yellow;
+  for (let bx = -R * 0.74; bx < R * 0.74; bx += 7) ctx.fillRect(bx, -R * 1.08, 3.5, R * 0.1);
+  // 水平扬声器格栅条(5 条, 每条非对称错位)
+  const rows = 5;
+  for (let i = 0; i < rows; i++) {
+    const t = i / (rows - 1);
+    const cy = -R * 0.85 + t * R * 1.7;
+    const halfW = R * (0.6 + t * 0.28);
+    const off = Math.sin(e.animT * 2.4 + i * 1.3) * R * 0.05;
+    // 暗腔背景
+    ctx.fillStyle = P.ink.strong;
+    ctx.fillRect(-halfW + off, cy - R * 0.12, halfW * 2, R * 0.24);
+    // 喇叭锥齿(每条数量不同 → 非对称阵列, 非眼/口)
+    const teeth = 6 + i;
+    ctx.fillStyle = P.structure.mid;
+    for (let k = 0; k < teeth; k++) {
+      const tx = -halfW + off + (k + 0.5) * (halfW * 2 / teeth);
+      ctx.fillRect(tx - 2, cy - R * 0.09, 4, R * 0.18);
+    }
+    // 振膜辉光(呼吸, 但不构成"瞳孔")
+    const pulse = 0.4 + Math.sin(e.animT * 3 + i * 0.9) * 0.35;
+    ctx.globalAlpha = pulse * 0.7;
+    ctx.fillStyle = (e.mouth || 0) > 0.5 ? P.fault.red : P.screen.teal;
+    ctx.fillRect(-halfW + off + 3, cy - 1.5, halfW * 2 - 6, 3);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // —— 顶部偏置发射节点(替代"额头第三眼"): 单个左上故障灯, 非对称
+  ctx.fillStyle = P.fault.red;
+  ctx.shadowColor = P.fault.red; ctx.shadowBlur = 14;
+  ctx.fillRect(-R * 0.6, -R * 1.18, R * 0.18, R * 0.12);
+  ctx.shadowBlur = 0;
+
+  // —— 非对称扇形扫描波束(从左上发射节点向右下扫, 替代对称双眼视野)
+  const sweep = (Math.sin(e.animT * 1.4) + 1) * 0.5; // 0..1
+  ctx.save();
+  ctx.translate(-R * 0.51, -R * 1.12);
+  ctx.rotate(-0.5 + sweep * 1.1);
+  ctx.globalAlpha = 0.32;
+  const beam = ctx.createLinearGradient(0, 0, R * 2.4, 0);
+  beam.addColorStop(0, 'rgba(67,214,197,0.55)');
+  beam.addColorStop(1, 'rgba(67,214,197,0)');
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(R * 2.4, -R * 0.5);
+  ctx.lineTo(R * 2.4, R * 0.5);
+  ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // —— 错位字幕层级(替代下垂嘴/口): 多点散落字符块, 非中央口
+  ctx.font = `bold ${Math.floor(R * 0.14)}px ui-monospace, monospace`;
+  const glyphs = ['SIG', 'LOST', '07', 'ERR', '--'];
+  const slots = [
+    { x: -R * 0.5, y: R * 1.32, a: 0.7 },
+    { x: R * 0.55, y: R * 0.2, a: 0.55 },
+    { x: R * 0.35, y: -R * 1.32, a: 0.5 },
+    { x: -R * 0.78, y: -R * 0.1, a: 0.45 },
+    { x: R * 0.05, y: R * 0.78, a: 0.6 },
+  ];
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    // 用 animT 做确定性切换, 不引入 Math.random
+    const ch = glyphs[(i + (Math.sin(e.animT * 2 + i) > 0 ? 0 : 1)) % glyphs.length];
+    const jit = Math.sin(e.animT * 9 + i * 2.1) * R * 0.03;
+    ctx.globalAlpha = s.a * (0.6 + Math.sin(e.animT * 4 + i) * 0.3);
+    ctx.fillStyle = i % 2 ? P.text.alert : P.screen.teal;
+    ctx.textAlign = 'center';
+    ctx.fillText(ch, s.x + jit, s.y);
+  }
+  ctx.globalAlpha = 1;
+
+  // —— 信号撕裂条(屏幕级故障, 替代流泪线): 水平错位条带, 非垂直泪痕
+  const tear = Math.abs(Math.sin(e.animT * 0.7));
+  if (tear > 0.4) {
+    ctx.globalAlpha = (tear - 0.4) * 1.6;
+    ctx.fillStyle = P.fault.red;
+    const ty = -R * 0.3 + Math.sin(e.animT * 1.1) * R * 0.6;
+    ctx.fillRect(-R * 0.9, ty, R * 1.8, 3);
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -2102,29 +2680,49 @@ function drawBlueBaby(ctx, e) {
    PROJECTILES
    ========================================================================== */
 function drawTear(ctx, t) {
+  // METRO-013: 玩家射弹从原作 teardrop 改为机械信号弹(矩形弹体+青绿发光核心+尾迹)
   const r = t.r;
+  const P = METRO_PALETTE;
   ctx.save();
   ctx.translate(t.x, t.y - (t.h || 0));
-  // shadow on the ground so tears read as flying
+  // 地面投影(保留飞行感)
   if (t.h) {
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
     oval(ctx, 0, t.h, r * 0.8, r * 0.35); ctx.fill();
   }
   const ang = Math.atan2(t.vy, t.vx);
-  ctx.rotate(ang + Math.PI / 2);
-  // teardrop silhouette
+  ctx.rotate(ang);
+  const enemy = !!t.enemy;
+  const core = enemy ? P.fault.red : (t.color || P.screen.teal);
+  const coreDark = enemy ? P.fault.redDark : P.screen.tealDark;
+  // 尾迹光带
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = core;
+  ctx.fillRect(-r * 2.4, -r * 0.4, r * 2.2, r * 0.8);
+  ctx.globalAlpha = 1;
+  // 弹体: 胶囊形机械外壳
+  ctx.fillStyle = enemy ? P.fault.redDark : P.ink.strong;
   ctx.beginPath();
-  ctx.moveTo(0, -r * 1.5);
-  ctx.quadraticCurveTo(r, -r * 0.2, r * 0.75, r * 0.55);
-  ctx.quadraticCurveTo(0, r * 1.35, -r * 0.75, r * 0.55);
-  ctx.quadraticCurveTo(-r, -r * 0.2, 0, -r * 1.5);
+  ctx.moveTo(-r * 1.1, -r * 0.7);
+  ctx.lineTo(r * 0.9, -r * 0.7);
+  ctx.lineTo(r * 1.3, 0);
+  ctx.lineTo(r * 0.9, r * 0.7);
+  ctx.lineTo(-r * 1.1, r * 0.7);
   ctx.closePath();
-  const g = ctx.createLinearGradient(-r, -r, r, r);
-  g.addColorStop(0, t.colorHi || '#eaf6ff');
-  g.addColorStop(1, t.color || '#a9d4ef');
-  inkFill(ctx, g, t.enemy ? 2.6 : 2.2, t.enemy ? '#2a0808' : '#20313d');
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  oval(ctx, -r * 0.25, -r * 0.35, r * 0.26, r * 0.4); ctx.fill();
+  ctx.lineWidth = 1.6; ctx.strokeStyle = P.ink.strong;
+  ctx.fill(); ctx.stroke();
+  // 弹体分隔(机械接口)
+  ctx.strokeStyle = enemy ? P.fault.redDark : P.structure.hi;
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.6); ctx.lineTo(-r * 0.4, r * 0.6); ctx.stroke();
+  // 发光核心(信号弹头)
+  ctx.fillStyle = core;
+  ctx.shadowColor = core; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.arc(r * 0.55, 0, r * 0.42, 0, TAU); ctx.fill();
+  ctx.shadowBlur = 0;
+  // 高光
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath(); ctx.arc(r * 0.45, -r * 0.12, r * 0.18, 0, TAU); ctx.fill();
   ctx.restore();
 }
 
@@ -2268,21 +2866,42 @@ function drawSpikes(ctx, o) {
 }
 
 function drawHeartPickup(ctx, o, t) {
+  // METRO-013: 拾取从原作红心改为信号采集模块(同心圆波纹+青绿核心+警示带)
+  const P = METRO_PALETTE;
   const bob = Math.sin(t * 4 + o.x) * 2.5;
-  shadowUnder(ctx, o.x, o.y + 11, 9, 0.28);
+  shadowUnder(ctx, o.x, o.y + 11, 11, 0.32);
   ctx.save();
   ctx.translate(o.x, o.y + bob);
-  ctx.scale(1.15, 1.15);
-  heartPath(ctx, 0, 0, 9);
-  inkFill(ctx, o.kind === 'half' ? '#c22b3a' : '#e0303f', 2.6);
-  if (o.kind === 'half') {
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, -14, 14, 28); ctx.clip();
-    heartPath(ctx, 0, 0, 9); inkFill(ctx, '#5a5a5a', 0);
-    ctx.restore();
+  // 模块外壳(六边/圆角矩形)
+  ctx.fillStyle = o.kind === 'half' ? P.structure.mid : P.ink.strong;
+  ctx.beginPath();
+  ctx.moveTo(-9, -7); ctx.lineTo(7, -10); ctx.lineTo(11, 0);
+  ctx.lineTo(7, 10); ctx.lineTo(-9, 7); ctx.closePath();
+  ctx.lineWidth = 2; ctx.strokeStyle = P.ink.strong;
+  ctx.fill(); ctx.stroke();
+  // 警示边
+  ctx.fillStyle = P.warning.yellow;
+  ctx.fillRect(-9, -8.4, 3, 16);
+  ctx.fillStyle = P.warning.black;
+  for (let by = -8.4; by < 7.6; by += 3) ctx.fillRect(-9, by, 3, 1.5);
+  // 信号采集同心圆波纹(扩散)
+  const phase = (t * 1.6) % 1;
+  for (let i = 0; i < 2; i++) {
+    const k = (phase + i * 0.5) % 1;
+    ctx.globalAlpha = (1 - k) * 0.7;
+    ctx.strokeStyle = o.kind === 'half' ? P.text.alert : P.screen.teal;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, 3 + k * 8, 0, TAU); ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  oval(ctx, -3.2, -3.4, 2.2, 1.6); ctx.fill();
+  ctx.globalAlpha = 1;
+  // 核心(信号灯)
+  const coreCol = o.kind === 'half' ? P.text.alert : P.screen.teal;
+  ctx.fillStyle = coreCol;
+  ctx.shadowColor = coreCol; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, TAU); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath(); ctx.arc(-0.8, -1, 1.2, 0, TAU); ctx.fill();
   ctx.restore();
 }
 
@@ -2480,6 +3099,11 @@ function drawTrapdoor(ctx, o, t) {
    POST FX
    ========================================================================== */
 function drawVignette(ctx, theme) {
+  // METRO-009 §2: 区域色调叠加(冷青/蓝灰 fog), 再叠暗角; 旧章节无 region 走原逻辑。
+  if (theme && theme.region && theme.fog) {
+    ctx.fillStyle = theme.fog;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
   const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.34, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
   g.addColorStop(0, 'rgba(0,0,0,0)');
   g.addColorStop(0.72, 'rgba(0,0,0,0.28)');
@@ -2554,9 +3178,54 @@ function drawMetroBlackoutGuard(ctx,e,t) {
 }
 
 function drawMetroGateArrayBoss(ctx,e,t) {
+  const P = METRO_PALETTE;
   const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,42),phase=metroNum(e.phase,e.stage||1),time=metroNum(e.animT,t||0),count=Math.max(4,Math.min(6,Math.round(metroNum(e.gates,4))));
-  ctx.save();metroShadow(ctx,x,y+r*.72,r*1.45,r*.3,.55);ctx.translate(x,y);for(let i=0;i<count;i++){const a=time*(phase>=3?.55:.22)+i*TAU/count,gx=Math.cos(a)*r*.86,gy=Math.sin(a)*r*.48;ctx.save();ctx.translate(gx,gy);ctx.rotate(a+Math.PI/2);metroPanel(ctx,0,0,r*.42,r*.85,phase>=2?METRO_WARM.rust:METRO_WARM.coal,4);ctx.fillStyle=METRO_WARM.lamp;ctx.fillRect(-r*.1,-r*.27,r*.2,r*.14);metroLine(ctx,[[0,-r*.1],[0,r*.3]],METRO_WARM.red,2,phase>=3?[2,2]:null);ctx.restore();}
-  const core=ctx.createRadialGradient(-r*.15,-r*.2,2,0,0,r*.5);core.addColorStop(0,METRO_WARM.lamp);core.addColorStop(.28,METRO_WARM.sand);core.addColorStop(.7,METRO_WARM.redDark);core.addColorStop(1,METRO_WARM.ink);ctx.fillStyle=core;oval(ctx,0,0,r*.48,r*.38);ctx.fill();ctx.strokeStyle=METRO_WARM.ink;ctx.lineWidth=3;ctx.stroke();for(let i=0;i<count;i++){const a=i*TAU/count+time*.18;metroLine(ctx,[[Math.cos(a)*r*.35,Math.sin(a)*r*.26],[Math.cos(a)*r*1.05,Math.sin(a)*r*.58]],METRO_WARM.redDark,2.2);}if(phase>=3)metroBolt(ctx,0,-r*.62,r*.18,METRO_WARM.lamp);ctx.restore();
+  ctx.save();metroShadow(ctx,x,y+r*.72,r*1.45,r*.3,.55);ctx.translate(x,y);
+  // §3: 四块悬浮闸机叶片(冷色调)
+  for(let i=0;i<count;i++){
+    const a=time*(phase>=3?.55:.22)+i*TAU/count,gx=Math.cos(a)*r*.86,gy=Math.sin(a)*r*.48;
+    ctx.save();ctx.translate(gx,gy);ctx.rotate(a+Math.PI/2);
+    // 叶片本体: 警示金属面板
+    ctx.fillStyle=P.warning.black;ctx.fillRect(-r*.24,-r*.46,r*.48,r*.92);
+    ctx.fillStyle=phase>=2?P.fault.redDark:P.structure.mid;
+    ctx.fillRect(-r*.22,-r*.44,r*.44,r*.88);
+    ctx.lineWidth=3;ctx.strokeStyle=P.ink.strong;ctx.strokeRect(-r*.24,-r*.46,r*.48,r*.92);
+    // §3: 红色缺口显示可攻击窗口
+    ctx.fillStyle=P.fault.red;
+    ctx.shadowColor=P.fault.red;ctx.shadowBlur=6;
+    ctx.fillRect(-r*.1,-r*.3,r*.2,r*.14);
+    ctx.shadowBlur=0;
+    // 黄黑警示带
+    ctx.fillStyle=P.warning.yellow;
+    ctx.fillRect(-r*.22,-r*.06,r*.44,3);
+    ctx.fillStyle=P.warning.black;
+    for(let bx=-r*.22;bx<r*.22;bx+=4)ctx.fillRect(bx,-r*.06,2,3);
+    // 接口灯(原 scan)
+    ctx.fillStyle=P.screen.teal;
+    ctx.fillRect(-r*.06,r*.18,r*.12,r*.08);
+    ctx.restore();
+  }
+  // §3: 中心断裂的青绿接口(冷色 core)
+  const core=ctx.createRadialGradient(-r*.15,-r*.2,2,0,0,r*.5);
+  core.addColorStop(0,P.screen.teal);
+  core.addColorStop(.28,P.screen.tealDark);
+  core.addColorStop(.7,P.space.equipment);
+  core.addColorStop(1,P.ink.strong);
+  ctx.fillStyle=core;oval(ctx,0,0,r*.48,r*.38);ctx.fill();
+  ctx.strokeStyle=P.ink.strong;ctx.lineWidth=3;ctx.stroke();
+  // 断裂纹理
+  ctx.strokeStyle=P.fault.redDark;ctx.lineWidth=1.6;ctx.setLineDash([3,3]);
+  for(let i=0;i<count;i++){const a=i*TAU/count+time*.18;
+    metroLine(ctx,[[Math.cos(a)*r*.35,Math.sin(a)*r*.26],[Math.cos(a)*r*1.05,Math.sin(a)*r*.58]],P.fault.redDark,2.2);}
+  ctx.setLineDash([]);
+  // 高相位警告灯
+  if(phase>=3){
+    ctx.fillStyle=P.fault.red;
+    ctx.shadowColor=P.fault.red;ctx.shadowBlur=12;
+    ctx.beginPath();ctx.arc(0,-r*.62,r*.12,0,TAU);ctx.fill();
+    ctx.shadowBlur=0;
+  }
+  ctx.restore();
 }
 
 function drawMetroItemSpareBattery(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);metroPanel(ctx,0,0,22,34,METRO_WARM.sand,4);ctx.fillStyle=METRO_WARM.ink;ctx.fillRect(-4,-20,8,4);ctx.fillStyle=METRO_WARM.red;ctx.fillRect(-7,-7,14,8);metroBolt(ctx,0,9,5);ctx.restore();}

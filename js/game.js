@@ -6,6 +6,18 @@
 const STATE = { TITLE: 'title', PLAY: 'playing', TRANS: 'transition', DEAD: 'dead', WIN: 'win' };
 const MAX_FLOOR = CHAPTERS.length;
 
+// HUD 终端化调色板别名（METRO-012）：token 来源于 art.js 顶部 METRO_PALETTE，仅用于显示层着色
+const HUD_P = (typeof METRO_PALETTE !== 'undefined') ? METRO_PALETTE : null;
+
+// Boss 异常编号映射（显示层组合 ANOM-XX 前缀；不改 entities.js 数据层 name 字段）
+// idx 按 4 区段 / 10 层章节顺序递增；hush/satan/isaacBoss/blueBaby 为池外终点守卫，保留编号以兼容
+// 键名必须与 entities.js ENEMY_DEFS 的 Boss type 完全一致（isaacBoss 非 isaac）
+const BOSS_ANOM_IDX = {
+  gateArray: '00', monstro: '01', duke: '02', larry: '03', chub: '04',
+  gurdy: '05', monstroII: '06', mom: '07', momsHeart: '08', scolex: '09',
+  hush: '10', satan: '11', isaacBoss: '12', blueBaby: '13',
+};
+
 class Game {
   constructor(canvas) {
     this.cv = canvas;
@@ -1141,7 +1153,12 @@ class Game {
     if (!p) return;
     ctx.save();
 
-    /* hearts */
+    /* hearts —— METRO-012 终端化：保留心形几何（形状重设为条形读数为后续独立任务），
+       颜色按 §1 规范：生命值不得使用 fault.red，改用 screen.teal 表示稳定；
+       空槽使用 structure.mid 冷灰。 */
+    const P = HUD_P;
+    const heartEmpty = P ? P.structure.mid : '#344B5A';
+    const heartFull  = P ? P.screen.teal  : '#43D6C5';
     const hearts = Math.ceil(p.stats.maxHp / 2);
     for (let i = 0; i < hearts; i++) {
       const x = 26 + (i % 6) * 27, y = 24 + Math.floor(i / 6) * 26;
@@ -1150,12 +1167,12 @@ class Game {
       ctx.translate(x, y);
       ctx.scale(1.25, 1.25);
       heartPath(ctx, 0, 0, 8);
-      inkFill(ctx, '#3a2020', 2.4);
-      if (filled >= 2) { heartPath(ctx, 0, 0, 8); inkFill(ctx, '#e0303f', 2.4); }
+      inkFill(ctx, heartEmpty, 2.4);
+      if (filled >= 2) { heartPath(ctx, 0, 0, 8); inkFill(ctx, heartFull, 2.4); }
       else if (filled === 1) {
         ctx.save();
         ctx.beginPath(); ctx.rect(-12, -12, 12, 24); ctx.clip();
-        heartPath(ctx, 0, 0, 8); inkFill(ctx, '#e0303f', 0);
+        heartPath(ctx, 0, 0, 8); inkFill(ctx, heartFull, 0);
         ctx.restore();
         heartPath(ctx, 0, 0, 8); ctx.lineWidth = 2.4; ctx.strokeStyle = OUTLINE; ctx.stroke();
       }
@@ -1163,20 +1180,21 @@ class Game {
       ctx.restore();
     }
 
-    /* coins */
+    /* coins —— METRO-012：冷色文字 + monospace */
     ctx.save();
     ctx.translate(26, 24 + Math.ceil(hearts / 6) * 26 + 6);
     drawCoin(ctx, { x: 0, y: 0 }, 0.0);
-    ctx.fillStyle = '#f4e7c6';
-    ctx.font = 'bold 16px "Trebuchet MS", sans-serif';
+    ctx.fillStyle = P ? P.text.primary : '#DCE8E5';
+    ctx.font = 'bold 16px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillText('x ' + p.coins, 14, 5);
     ctx.restore();
 
-    /* stat panel (bottom-left) */
+    /* stat panel (bottom-left) —— METRO-012 终端化：深蓝灰底 + 青绿/黄/红语义条 + monospace */
     const px = 16, py = VIEW_H - 128;
-    ctx.fillStyle = 'rgba(12,8,5,0.62)';
-    ctx.strokeStyle = 'rgba(220,200,160,0.22)';
+    ctx.fillStyle = P ? 'rgba(10,20,31,0.72)' : 'rgba(12,8,5,0.62)';
+    ctx.strokeStyle = P ? 'rgba(88,113,124,0.35)' : 'rgba(220,200,160,0.22)';
     ctx.lineWidth = 2;
     roundRect(ctx, px, py, 176, 112, 8); ctx.fill(); ctx.stroke();
     const rows = [
@@ -1186,22 +1204,25 @@ class Game {
       ['射程', p.stats.range / 430, p.stats.range.toFixed(0)],
       ['弹速', p.stats.shotSpeed / 470, p.stats.shotSpeed.toFixed(0)],
     ];
-    ctx.font = '12px "Trebuchet MS", sans-serif';
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     rows.forEach((r, i) => {
       const y = py + 15 + i * 20;
-      ctx.fillStyle = '#cbbb95'; ctx.textAlign = 'left';
+      ctx.fillStyle = P ? P.text.secondary : '#91A8AD'; ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
       ctx.fillText(r[0], px + 9, y + 4);
       const bx = px + 46, bw = 78;
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillStyle = P ? 'rgba(7,13,19,0.6)' : 'rgba(0,0,0,0.5)';
       ctx.fillRect(bx, y - 5, bw, 9);
       const k = clamp(r[1] / 2.2, 0.02, 1);
+      // 升档=青绿稳定，降档=故障红，中档=中性灰
       const grd = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-      grd.addColorStop(0, '#6d9ec9'); grd.addColorStop(1, '#a8e0ff');
-      ctx.fillStyle = r[1] > 1.02 ? grd : r[1] < 0.98 ? '#b06a6a' : '#8a9aa8';
+      if (P) { grd.addColorStop(0, P.screen.tealDark); grd.addColorStop(1, P.screen.teal); }
+      else   { grd.addColorStop(0, '#167C7C');         grd.addColorStop(1, '#43D6C5'); }
+      ctx.fillStyle = r[1] > 1.02 ? grd : r[1] < 0.98 ? (P ? P.fault.red : '#E04A4A') : (P ? P.ink.soft : '#50616B');
       ctx.fillRect(bx, y - 5, bw * k, 9);
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
       ctx.strokeRect(bx + 0.5, y - 5.5, bw, 10);
-      ctx.fillStyle = '#efe3c6'; ctx.textAlign = 'right';
+      ctx.fillStyle = P ? P.text.primary : '#DCE8E5'; ctx.textAlign = 'right';
       ctx.fillText(r[2], px + 168, y + 4);
     });
 
@@ -1222,32 +1243,51 @@ class Game {
     /* minimap (top-right) */
     this.renderMinimap(ctx);
 
-    /* floor label */
-    ctx.fillStyle = 'rgba(240,228,200,0.8)';
-    ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
+    /* floor label —— METRO-012：冷色文字 + monospace */
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = P ? P.text.primary : 'rgba(220,232,229,0.9)';
+    ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`${this.plan.chapter.label}  ·  L${this.floorIndex}`, 200, 26);
-    ctx.font = '13px "Trebuchet MS", sans-serif';
-    ctx.fillStyle = 'rgba(210,195,165,0.65)';
+    ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    ctx.fillStyle = P ? P.text.secondary : 'rgba(145,168,173,0.75)';
     ctx.fillText(`击杀 ${this.stats.kills}   道具 ${this.stats.itemsPicked}   ${fmtTime(this.elapsed)}`, 200, 44);
 
     /* boss health bar */
     if (this.boss && !this.boss.dead) {
+      const P = HUD_P;
       const bw = 460, bx = (VIEW_W - bw) / 2, by = VIEW_H - 34;
-      ctx.fillStyle = 'rgba(10,6,4,0.72)';
+      // 终端化：深蓝灰底（space.control）+ 黄黑警示边
+      ctx.fillStyle = P ? 'rgba(10,20,31,0.82)' : 'rgba(10,6,4,0.72)';
       roundRect(ctx, bx - 4, by - 4, bw + 8, 24, 5); ctx.fill();
-      ctx.fillStyle = '#2a1010';
+      // 结构完整度槽：ink.strong 底
+      ctx.fillStyle = P ? P.ink.strong : '#0a0f14';
       ctx.fillRect(bx, by, bw, 16);
       const k = clamp(this.boss.hp / this.boss.maxHp, 0, 1);
+      // 完整度渐变：故障红→警告黄（高危→稳定），替换血液红
       const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-      g.addColorStop(0, '#8f1420'); g.addColorStop(0.5, '#d92c2c'); g.addColorStop(1, '#ff6a5a');
+      if (P) {
+        g.addColorStop(0, P.fault.redDark); g.addColorStop(0.5, P.fault.red); g.addColorStop(1, P.warning.yellow);
+      } else {
+        g.addColorStop(0, '#8F2F3A'); g.addColorStop(0.5, '#E04A4A'); g.addColorStop(1, '#F2C94C');
+      }
       ctx.fillStyle = g;
       ctx.fillRect(bx, by, bw * k, 16);
-      ctx.strokeStyle = 'rgba(240,220,180,0.5)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = P ? P.structure.hi : 'rgba(88,113,124,0.7)'; ctx.lineWidth = 2;
       ctx.strokeRect(bx, by, bw, 16);
-      ctx.fillStyle = '#f4e7c6'; ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(this.boss.def.name, VIEW_W / 2, by - 8);
+      // ANOM-XX 前缀 + 功能名：双通道着色，整体居中
+      const idx = (this.boss.type && BOSS_ANOM_IDX[this.boss.type]) ? BOSS_ANOM_IDX[this.boss.type] : '??';
+      const prefix = `ANOM-${idx}  `;
+      const nameTxt = this.boss.def.name;
+      ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      const pw = ctx.measureText(prefix).width;
+      const nw = ctx.measureText(nameTxt).width;
+      const startX = VIEW_W / 2 - (pw + nw) / 2;
+      ctx.fillStyle = P ? P.warning.yellow : '#F2C94C';
+      ctx.fillText(prefix, startX, by - 8);
+      ctx.fillStyle = P ? P.text.primary : '#DCE8E5';
+      ctx.fillText(nameTxt, startX + pw, by - 8);
     }
 
     /* item toasts — pinned to the top so they never cover the fight */

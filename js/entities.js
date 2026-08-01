@@ -749,7 +749,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Monstro — hop, vomit, and a telegraphed body slam --- */
   monstro: {
     r: 76, hp: 160, contact: 2, flying: false, speed: 0, draw: drawMonstro, gore: '#d8bd93',
-    boss: true, name: 'MONSTRO',
+    boss: true, name: '压力罐车 PRESSURE TANK',
     init(e) { e.state = 'idle'; e.st = 0.9; e.mouth = 0; e.squash = 1; e.airH = 0; e.hops = 0; },
     ai(e, dt, g) {
       const p = g.player;
@@ -883,7 +883,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Duke of Flies — swarm summoner with a spit ring and a charge --- */
   duke: {
     r: 62, hp: 140, contact: 2, flying: true, speed: 66, draw: drawDuke, gore: '#9aa06c',
-    boss: true, name: 'DUKE OF FLIES',
+    boss: true, name: '清扫机 SWEEPER',
     init(e) { e.state = 'drift'; e.st = 1.2; e.mouth = 0; },
     ai(e, dt, g) {
       const p = g.player;
@@ -970,7 +970,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Larry Jr. — a worm that bounces around the room --- */
   larry: {
     r: 30, hp: 190, contact: 2, flying: false, speed: 150, draw: drawLarry, gore: '#d9c59a',
-    boss: true, name: 'LARRY JR.', segs: 5, segSpacing: 26, hitSegs: true,
+    boss: true, name: '行李输送带 CONVEYOR', segs: 5, segSpacing: 26, hitSegs: true,
     init(e) { initSegs(e, 5, 26); e.dir = { x: 1, y: 0 }; e.state = 'roam'; e.st = 2.2; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1020,7 +1020,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Chub — lines up on an axis and freight-trains at you --- */
   chub: {
     r: 40, hp: 240, contact: 2, flying: false, speed: 92, draw: drawChub, gore: '#c58f7a',
-    boss: true, name: 'CHUB', segs: 3, segSpacing: 40, hitSegs: true,
+    boss: true, name: '行李拖车 BAGGAGE CART', segs: 3, segSpacing: 40, hitSegs: true,
     init(e) { initSegs(e, 3, 40); e.dir = { x: 1, y: 0 }; e.state = 'roam'; e.st = 1.4; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1087,7 +1087,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Gurdy — a stationary wall of tumours and spawn --- */
   gurdy: {
     r: 62, hp: 260, contact: 2, flying: false, speed: 0, draw: drawGurdy, gore: '#9e7d5c',
-    boss: true, name: 'GURDY', anchor: 'top',
+    boss: true, name: '检修炮塔 REPAIR TURRET', anchor: 'top',
     init(e) { e.state = 'idle'; e.st = 1.1; e.mouth = 0; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1161,7 +1161,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Monstro II — Monstro with a brimstone gullet --- */
   monstroII: {
     r: 70, hp: 300, contact: 2, flying: false, speed: 0, draw: drawMonstroII, gore: '#8b8f86',
-    boss: true, name: 'MONSTRO II',
+    boss: true, name: '维护压力机 HEAVY PRESS',
     init(e) { e.state = 'idle'; e.st = 0.9; e.mouth = 0; e.squash = 1; e.airH = 0; e.hops = 0; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1259,7 +1259,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Mom — a leg out of the ceiling, plus an eye at the door --- */
   mom: {
     r: 58, hp: 300, contact: 2, flying: true, speed: 0, draw: drawMom, gore: '#f0d9c6',
-    boss: true, name: 'MOM',
+    boss: true, name: '车门网络 DOOR NETWORK',
     init(e) {
       e.state = 'raise'; e.st = 1.1; e.airH = 340; e.eye = null;
       e.x = VIEW_W / 2; e.y = VIEW_H / 2;
@@ -1365,7 +1365,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Scolex — armoured worm, only the tail can be hurt --- */
   scolex: {
     r: 26, hp: 300, contact: 2, flying: true, speed: 0, draw: drawScolex, gore: '#7a7f88',
-    boss: true, name: 'SCOLEX', segs: 6, segSpacing: 24, hitSegs: 'tail',
+    boss: true, name: '钻掘履带 TRACK DRILL', segs: 6, segSpacing: 24, hitSegs: 'tail',
     init(e) { initSegs(e, 6, 24); e.state = 'burrow'; e.st = 0.9; e.buried = true; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1426,7 +1426,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Mom's Heart — bullet-hell patterns from a fixed point --- */
   momsHeart: {
     r: 66, hp: 320, contact: 2, flying: true, speed: 0, draw: drawMomsHeart, gore: '#b02330',
-    boss: true, name: "MOM'S HEART", anchor: 'top',
+    boss: true, name: "脉冲电源模块 PULSE MODULE", anchor: 'top',
     init(e) { e.state = 'idle'; e.st = 1.2; e.pattern = 0; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1502,7 +1502,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Hush — sinks, relocates, and floods the room --- */
   hush: {
     r: 82, hp: 340, contact: 2, flying: true, speed: 0, draw: drawHush, gore: '#c9cfd2',
-    boss: true, name: 'HUSH',
+    boss: true, name: '广播回声投影 ECHO BROADCAST',
     init(e) {
       e.state = 'idle'; e.st = 1.2; e.mouth = 0; e.sinkAt = 0.8; e.homeX = VIEW_W / 2; e.homeY = IN_Y0 + 110;
     },
@@ -1620,7 +1620,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Satan — three escalating phases --- */
   satan: {
     r: 72, hp: 360, contact: 2, flying: false, speed: 0, draw: drawSatan, gore: '#5b4038',
-    boss: true, name: 'SATAN',
+    boss: true, name: '末班主机 MAINFRAME',
     init(e) { e.state = 'idle'; e.st = 1.2; e.phase = 1; e.airH = 0; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1748,7 +1748,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: Isaac — the cathedral fight, three phases --- */
   isaacBoss: {
     r: 58, hp: 380, contact: 2, flying: false, speed: 0, draw: drawIsaacBoss, gore: '#f0dcbe',
-    boss: true, name: 'ISAAC',
+    boss: true, name: '信号源 SIGNAL SOURCE',
     init(e) { e.state = 'idle'; e.st = 1.0; e.phase = 1; e.winged = false; },
     ai(e, dt, g) {
       const p = g.player;
@@ -1848,7 +1848,7 @@ const ENEMY_DEFS = {
   /* --- BOSS: ??? — Isaac's dead twin; faster, and everything homes --- */
   blueBaby: {
     r: 56, hp: 360, contact: 2, flying: false, speed: 0, draw: drawBlueBaby, gore: '#93a8bd',
-    boss: true, name: '???',
+    boss: true, name: '末班幽灵 GHOST TRAIN',
     init(e) { e.state = 'idle'; e.st = 0.9; e.phase = 1; e.winged = false; },
     ai(e, dt, g) {
       const p = g.player;
@@ -2128,7 +2128,7 @@ const ENEMY_DEFS = {
   gateArray: {
     r: 50, hp: METRO_GATE_HP, contact: 0, flying: false, speed: 0,
     draw: 'drawMetroGateArrayBoss', gore: '#5a5a6a',
-    boss: true, name: 'GATE ARRAY', noScale: true,
+    boss: true, name: '门阵列 GATE ARRAY', noScale: true,
     init(e) {
       e.state = 'idle'; e.st = 1.0; e.phase = 1;
       e.weakT = METRO_GATE_WEAK_INTERVAL; e.weak = false; e.weakWindow = 0;

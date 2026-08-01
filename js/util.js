@@ -68,27 +68,57 @@ function makeRng(seed) {
 }
 
 /* ---------- particles ---------- */
+// METRO-013 工业化粒子层: 原作血液/肉块 → 机械碎片/电弧/散热尘。
+// 调用方(entities/game)仍传 BLOOD/BLOOD_LT 颜色, spawn 时 remap 为
+// METRO_PALETTE 冷色 token 并按语义选 shape, 绘制层拦截(不动逻辑/RNG 链)。
+const METRO_P = {
+  faultRed: '#E04A4A', faultRedDark: '#8F2F3A',
+  teal: '#43D6C5', tealDark: '#167C7C',
+  inkStrong: '#070D13', structureMid: '#344B5A', structureHi: '#58717C',
+  warnYellow: '#F2C94C', warnBlack: '#111820',
+};
+// BLOOD 系列 → 工业化映射(命中=故障红碎片, 小飞溅=青绿电弧, 深血=黑烟)
+function _metroRemapParticle(o) {
+  const c = o.color;
+  if (c === '#a3121b' || c === 'BLOOD') {           // BLOOD — 命中/死亡爆血 → 故障红机械碎片
+    o.color = Math.random() < 0.5 ? METRO_P.faultRed : METRO_P.structureHi;
+    if (!o.shape || o.shape === 'blob') o.shape = 'shard';
+  } else if (c === '#d92c2c' || c === 'BLOOD_LT') { // BLOOD_LT — 小飞溅/弹着 → 青绿电弧
+    o.color = Math.random() < 0.5 ? METRO_P.teal : METRO_P.faultRed;
+    if (!o.shape || o.shape === 'blob') o.shape = 'arc';
+  } else if (c === '#5d0a10' || c === 'BLOOD_DK') { // BLOOD_DK — 深色 → 黑烟/油污
+    o.color = METRO_P.inkStrong;
+    if (!o.shape || o.shape === 'blob') o.shape = 'smoke';
+  }
+  return o;
+}
 class Particles {
   constructor(cap = 1400) { this.cap = cap; this.list = []; }
   clear() { this.list.length = 0; }
 
   spawn(o) {
     if (this.list.length >= this.cap) this.list.shift();
+    _metroRemapParticle(o);
+    if (o.vrot === undefined) {
+      // 机械碎片需要旋转; 其他形状保持原值
+      if (o.shape === 'shard' || o.shape === 'square') o.vrot = (Math.random() - 0.5) * 14;
+      else o.vrot = o.vrot || 0;
+    }
     this.list.push({
       x: o.x, y: o.y,
       vx: o.vx || 0, vy: o.vy || 0,
       life: o.life || 0.4, max: o.life || 0.4,
       size: o.size || 3,
-      color: o.color || '#c72222',
+      color: o.color || METRO_P.faultRed,
       grav: o.grav === undefined ? 420 : o.grav,
       drag: o.drag === undefined ? 2.2 : o.drag,
-      shape: o.shape || 'blob',
+      shape: o.shape || 'shard',
       rot: o.rot || 0, vrot: o.vrot || 0,
       z: o.z || 0,
     });
   }
 
-  /** Blood/gore burst — the signature Isaac hit feedback. */
+  /** Hit/death burst — mechanical shards + arcing sparks (was: blood/gore). */
   burst(x, y, n, color, opt = {}) {
     const spd = opt.spd || 190, size = opt.size || 4, life = opt.life || 0.55;
     for (let i = 0; i < n; i++) {
@@ -97,12 +127,12 @@ class Particles {
         x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40,
         life: life * (0.6 + Math.random() * 0.8),
         size: size * (0.5 + Math.random()), color,
-        shape: opt.shape || 'blob', grav: opt.grav,
+        shape: opt.shape, grav: opt.grav,
       });
     }
   }
 
-  /** Ring of dust — used for landings and shockwaves. */
+  /** Ring of dust — used for landings and shockwaves (heat haze / debris dust). */
   ring(x, y, n, color, spd = 200, size = 4) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + Math.random() * 0.3;
@@ -133,12 +163,35 @@ class Particles {
       const t = p.life / p.max;
       ctx.globalAlpha = t > 0.6 ? 1 : t / 0.6;
       ctx.fillStyle = p.color;
-      const s = p.size * (p.shape === 'dust' ? (1.6 - t * 0.6) : (0.35 + t * 0.65));
-      if (p.shape === 'square') {
+      const s = p.size * (p.shape === 'dust' || p.shape === 'smoke' ? (1.6 - t * 0.6) : (0.35 + t * 0.65));
+      if (p.shape === 'shard') {
+        // 机械碎片: 旋转矩形 + 切角
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillRect(-s, -s * 0.5, s * 2, s);
+        ctx.restore();
+      } else if (p.shape === 'arc') {
+        // 电弧: 两段折线(沿运动方向)
+        ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, s * 0.4); ctx.lineCap = 'round';
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.beginPath();
+        ctx.moveTo(p.x - Math.cos(ang) * s, p.y - Math.sin(ang) * s);
+        ctx.lineTo(p.x + Math.cos(ang) * s * 0.3 + Math.sin(ang) * s * 0.5,
+                   p.y + Math.sin(ang) * s * 0.3 - Math.cos(ang) * s * 0.5);
+        ctx.lineTo(p.x + Math.cos(ang) * s, p.y + Math.sin(ang) * s);
+        ctx.stroke();
+      } else if (p.shape === 'smoke') {
+        // 黑烟/油污: 半透明圆团
+        ctx.globalAlpha *= 0.6;
+        ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, TAU); ctx.fill();
+      } else if (p.shape === 'square') {
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
         ctx.fillRect(-s, -s, s * 2, s * 2); ctx.restore();
-      } else {
+      } else if (p.shape === 'dust') {
         ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, TAU); ctx.fill();
+      } else {
+        // 默认 blob 改为旋转小方(机械感, 非圆形肉块)
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillRect(-s * 0.8, -s * 0.8, s * 1.6, s * 1.6); ctx.restore();
       }
     }
     ctx.globalAlpha = 1;

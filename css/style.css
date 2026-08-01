@@ -1,5 +1,5 @@
 /* ==========================================================================
-   style.css — dark basement chrome around the canvas
+   style.css — dark metro console chrome around the canvas
    ========================================================================== */
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -146,11 +146,14 @@ body {
 #touch-ui { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
 #touch-ui.hidden { display: none; }
 
+/* METRO-012 §5 终端化：移动摇杆 = screen.teal 冷青外环（导航语义）；
+   射击 = warning.yellow/black 黄黑警示环；红色仅用于危险预警，不出现在默认态。
+   HEX 与 art.js METRO_PALETTE 同源：teal #43D6C5 / tealDark #167C7C / yellow #F2C94C / black #111820 / ink #070D13 */
 #joystick {
   position: fixed; left: 22px; bottom: 22px;
   width: 138px; height: 138px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(60,44,26,0.5) 0%, rgba(20,13,7,0.42) 70%);
-  border: 3px solid rgba(226, 207, 159, 0.3);
+  background: radial-gradient(circle, rgba(22,124,124,0.32) 0%, rgba(10,20,31,0.55) 70%);
+  border: 3px solid rgba(67,214,197,0.55);
   pointer-events: auto;
   touch-action: none;
 }
@@ -158,8 +161,8 @@ body {
   position: absolute; left: 50%; top: 50%;
   width: 58px; height: 58px; margin: -29px 0 0 -29px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #cbb68b, #6f5934);
-  border: 3px solid #1a1109;
+  background: radial-gradient(circle at 40% 35%, #43D6C5, #167C7C);
+  border: 3px solid #070D13;
   box-shadow: 0 3px 10px rgba(0,0,0,0.7);
 }
 
@@ -171,12 +174,12 @@ body {
 .sbtn {
   position: absolute;
   width: 58px; height: 58px;
-  font-size: 21px; line-height: 1; color: #f1dfae;
+  font-size: 21px; line-height: 1; color: #111820;
   font-family: inherit;
-  background: radial-gradient(circle at 40% 32%, rgba(150,44,44,0.85), rgba(72,18,18,0.9));
-  border: 3px solid #1a0d09;
+  background: radial-gradient(circle at 40% 32%, rgba(242,201,76,0.92), rgba(17,24,32,0.92));
+  border: 3px solid #070D13;
   border-radius: 50%;
-  box-shadow: inset 0 2px 0 rgba(255,200,180,0.28), 0 4px 10px rgba(0,0,0,0.65);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.18), 0 4px 10px rgba(0,0,0,0.65);
   pointer-events: auto;
   touch-action: none;
 }

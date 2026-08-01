@@ -1,7 +1,7 @@
 /* ==========================================================================
    items.js — passive collectibles. Every icon is drawn with code.
    Effects fall into the three buckets the brief asks for:
-     * attack-pattern changes (brimstone / triple shot / homing / boomerang…)
+     * attack-pattern changes (charged arc / triple shot / homing / boomerang…)
      * raw stat changes (damage, fire rate, range, speed, shot speed, health)
      * visible changes to the character (halo, wings, spots, aura, orbitals)
    Everything stacks: apply() only ever adds to the running stat block.
@@ -44,7 +44,7 @@ function icoArrowUp(ctx, col) {
 
 const ITEMS = [
   {
-    id: 'sadOnion', name: 'SAD ONION', desc: '射速 +0.6',
+    id: 'sadOnion', name: 'TUNING WRENCH', desc: '射速 +0.6',
     icon(ctx) {
       oval(ctx, 0, 2, 11, 11); inkFill(ctx, '#d9d2a8', 2.6);
       ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.6;
@@ -57,19 +57,19 @@ const ITEMS = [
     apply(p) { p.stats.fireRate += 0.6; },
   },
   {
-    id: 'innerEye', name: 'THE INNER EYE', desc: '三重射击, 射速 -0.7',
+    id: 'innerEye', name: 'DUAL-BAND SCANNER', desc: '三重射击, 射速 -0.7',
     icon(ctx) { icoEye(ctx, '#f3e9d8', '#3d6f9e'); },
     apply(p) { p.flags.extraTears += 2; p.stats.fireRate -= 0.7; },
   },
   {
-    id: 'twenty', name: '20/20', desc: '双重射击, 伤害 x0.85',
+    id: 'twenty', name: 'TWIN EMITTER', desc: '双重射击, 伤害 x0.85',
     icon(ctx) {
       for (const sd of [-1, 1]) { ctx.save(); ctx.translate(sd * 6, 0); ctx.scale(0.62, 0.62); icoEye(ctx, '#f3e9d8', '#8c4a9e'); ctx.restore(); }
     },
     apply(p) { p.flags.extraTears += 1; p.stats.damage *= 0.85; },
   },
   {
-    id: 'cricket', name: "CRICKET'S HEAD", desc: '伤害 x1.35 +0.5',
+    id: 'cricket', name: "POWER CALIPER", desc: '伤害 x1.35 +0.5',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 11); inkFill(ctx, '#7f9a4c', 2.6);
       for (const sd of [-1, 1]) { oval(ctx, sd * 5, -2, 3.6, 4.6); inkFill(ctx, '#20140c', 0); }
@@ -80,7 +80,7 @@ const ITEMS = [
     apply(p) { p.stats.damage = p.stats.damage * 1.35 + 0.5; },
   },
   {
-    id: 'numberOne', name: 'NUMBER ONE', desc: '射速 +1.4, 射程 -110',
+    id: 'numberOne', name: 'PRIMARY COIL', desc: '射速 +1.4, 射程 -110',
     icon(ctx) {
       ctx.fillStyle = '#f2e6c8';
       ctx.beginPath(); ctx.moveTo(-9, 12); ctx.lineTo(9, 12); ctx.lineTo(9, -10); ctx.lineTo(-9, -10); ctx.closePath();
@@ -95,7 +95,7 @@ const ITEMS = [
     apply(p) { p.stats.fireRate += 1.4; p.stats.range -= 110; },
   },
   {
-    id: 'brimstone', name: 'BRIMSTONE', desc: '蓄力发射血腥激光',
+    id: 'brimstone', name: 'ARC WELDER', desc: '蓄力发射电弧激光',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 12); inkFill(ctx, '#3a1414', 2.6);
       ctx.fillStyle = '#c81f28';
@@ -108,7 +108,7 @@ const ITEMS = [
     apply(p) { p.flags.brimstone = true; p.stats.damage *= 1.15; p.stats.fireRate = Math.max(1.1, p.stats.fireRate * 0.55); },
   },
   {
-    id: 'technology', name: 'TECHNOLOGY', desc: '眼泪变成穿透激光弹',
+    id: 'technology', name: 'SIGNAL EMITTER', desc: '射弹变成穿透信号弹',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 10); inkFill(ctx, '#b9c2c9', 2.6);
       oval(ctx, 0, 0, 5.5, 5.5); inkFill(ctx, '#e04040', 2);
@@ -119,7 +119,7 @@ const ITEMS = [
     apply(p) { p.flags.piercing = true; p.flags.tech = true; p.stats.shotSpeed += 190; p.stats.damage += 0.6; },
   },
   {
-    id: 'spoonBender', name: 'SPOON BENDER', desc: '眼泪自动追踪敌人',
+    id: 'spoonBender', name: 'HOMING BEACON', desc: '射弹自动追踪敌人',
     icon(ctx) {
       ctx.strokeStyle = '#c8ccd2'; ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(-7, 11); ctx.quadraticCurveTo(6, 4, -2, -6); ctx.stroke();
@@ -130,7 +130,7 @@ const ITEMS = [
     apply(p) { p.flags.homing = true; },
   },
   {
-    id: 'cupid', name: "CUPID'S ARROW", desc: '眼泪穿透敌人',
+    id: 'cupid', name: "LOCATOR BOLT", desc: '射弹穿透敌人',
     icon(ctx) {
       ctx.save(); ctx.rotate(-Math.PI / 4);
       ctx.strokeStyle = '#8a6a3e'; ctx.lineWidth = 3;
@@ -145,7 +145,7 @@ const ITEMS = [
     apply(p) { p.flags.piercing = true; },
   },
   {
-    id: 'reflection', name: 'MY REFLECTION', desc: '眼泪回旋飞回',
+    id: 'reflection', name: 'ECHO TRANSCEIVER', desc: '射弹回旋飞回',
     icon(ctx) {
       ctx.beginPath(); ctx.rect(-9, -12, 18, 24); inkFill(ctx, '#9fb6c4', 2.6);
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
@@ -155,7 +155,7 @@ const ITEMS = [
     apply(p) { p.flags.boomerang = true; p.stats.damage += 0.4; },
   },
   {
-    id: 'mushroom', name: 'MAGIC MUSHROOM', desc: '全属性提升, 体型变大',
+    id: 'mushroom', name: 'OVERCHARGE CELL', desc: '全属性提升, 体型变大',
     icon(ctx) {
       ctx.beginPath(); ctx.moveTo(-6, 12); ctx.quadraticCurveTo(-4, 2, -7, 1);
       ctx.lineTo(7, 1); ctx.quadraticCurveTo(4, 2, 6, 12); ctx.closePath();
@@ -168,7 +168,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 1; p.stats.range += 60; p.stats.speed += 14; p.addMaxHp(2); p.flags.spots = true; p.flags.visScale = Math.min(1.3, p.flags.visScale + 0.16); },
   },
   {
-    id: 'lordPit', name: 'LORD OF THE PIT', desc: '获得飞行, 移速提升',
+    id: 'lordPit', name: 'GRAVITY BOOTS', desc: '获得飞行, 移速提升',
     icon(ctx) {
       for (const sd of [-1, 1]) {
         ctx.beginPath(); ctx.moveTo(0, -2);
@@ -183,7 +183,7 @@ const ITEMS = [
     apply(p) { p.flags.flight = true; p.stats.speed += 22; },
   },
   {
-    id: 'martyr', name: 'BLOOD OF THE MARTYR', desc: '伤害 +1',
+    id: 'martyr', name: 'BROKEN CAPACITOR', desc: '伤害 +1',
     icon(ctx) {
       ctx.fillStyle = '#e8dfc8';
       ctx.fillRect(-3.5, -13, 7, 26); ctx.fillRect(-11, -6, 22, 7);
@@ -196,7 +196,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 1; },
   },
   {
-    id: 'pentagram', name: 'PENTAGRAM', desc: '伤害 +1, 暗黑光环',
+    id: 'pentagram', name: 'ANOMALY SIGIL', desc: '伤害 +1, 暗黑光环',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 12); inkFill(ctx, '#2a1030', 2.6);
       ctx.strokeStyle = '#d84a5a'; ctx.lineWidth = 2;
@@ -207,7 +207,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 1; p.flags.aura = true; },
   },
   {
-    id: 'halo', name: 'THE HALO', desc: '全属性小幅提升 + 光环',
+    id: 'halo', name: 'AURA EMITTER', desc: '全属性小幅提升 + 光环',
     icon(ctx) {
       ctx.strokeStyle = '#ffe98a'; ctx.lineWidth = 4.5;
       ctx.shadowColor = '#ffe98a'; ctx.shadowBlur = 12;
@@ -222,7 +222,7 @@ const ITEMS = [
     },
   },
   {
-    id: 'loki', name: "LOKI'S HORNS", desc: '25% 概率四向齐射',
+    id: 'loki', name: "QUAD COIL", desc: '25% 概率四向齐射',
     icon(ctx) {
       oval(ctx, 0, 3, 10, 9); inkFill(ctx, '#c9b48a', 2.6);
       for (const sd of [-1, 1]) {
@@ -236,7 +236,7 @@ const ITEMS = [
     apply(p) { p.flags.loki = true; },
   },
   {
-    id: 'polyphemus', name: 'POLYPHEMUS', desc: '巨型眼泪, 伤害 x2.6, 射速大降',
+    id: 'polyphemus', name: 'HEAVY WELDER', desc: '巨型射弹, 伤害 x2.6, 射速大降',
     icon(ctx) {
       oval(ctx, 0, 0, 13, 12); inkFill(ctx, '#f3e9d8', 2.8);
       oval(ctx, 1, 0, 7.5, 7.5); inkFill(ctx, '#c2913c', 2.4);
@@ -247,7 +247,7 @@ const ITEMS = [
     apply(p) { p.stats.damage *= 2.6; p.stats.fireRate = Math.max(1.0, p.stats.fireRate * 0.45); p.flags.bigTear = true; p.flags.piercing = true; },
   },
   {
-    id: 'cubeOfMeat', name: 'CUBE OF MEAT', desc: '环绕肉块, 接触伤害',
+    id: 'cubeOfMeat', name: 'ORBITAL DRONE', desc: '环绕无人机, 接触伤害',
     icon(ctx) {
       ctx.beginPath(); ctx.rect(-10, -10, 20, 20); inkFill(ctx, '#b8443e', 2.8);
       ctx.fillStyle = '#d9615a'; ctx.fillRect(-7, -7, 8, 8);
@@ -257,7 +257,7 @@ const ITEMS = [
     apply(p) { p.flags.orbital += 1; },
   },
   {
-    id: 'speedBall', name: 'SPEED BALL', desc: '移速 +26, 弹速 +110',
+    id: 'speedBall', name: 'MOMENTUM FLYWHEEL', desc: '移速 +26, 弹速 +110',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 12); inkFill(ctx, '#e9e2d0', 2.6);
       ctx.strokeStyle = '#3f6fa0'; ctx.lineWidth = 2.4;
@@ -270,7 +270,7 @@ const ITEMS = [
     apply(p) { p.stats.speed += 26; p.stats.shotSpeed += 110; },
   },
   {
-    id: 'breakfast', name: 'BREAKFAST', desc: '生命上限 +1 心并回满',
+    id: 'breakfast', name: 'RATION PACK', desc: '生命上限 +1 心并回满',
     icon(ctx) {
       oval(ctx, 0, 3, 13, 9); inkFill(ctx, '#dfe4ea', 2.6);
       oval(ctx, 0, 1, 9, 6); inkFill(ctx, '#e8c95a', 2.2);
@@ -281,7 +281,7 @@ const ITEMS = [
     apply(p) { p.addMaxHp(2); p.heal(99); },
   },
   {
-    id: 'ironBar', name: 'IRON BAR', desc: '伤害 +0.8, 眼泪击退加强',
+    id: 'ironBar', name: 'PRY BAR', desc: '伤害 +0.8, 射弹击退加强',
     icon(ctx) {
       ctx.save(); ctx.rotate(-0.5);
       ctx.beginPath(); ctx.rect(-4, -13, 8, 26); inkFill(ctx, '#8d949b', 2.6);
@@ -292,7 +292,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 0.8; p.flags.knockback += 130; },
   },
   {
-    id: 'wireCoat', name: 'WIRE COAT HANGER', desc: '射速 +0.9',
+    id: 'wireCoat', name: 'COIL HANGER', desc: '射速 +0.9',
     icon(ctx) {
       ctx.strokeStyle = '#c8ccd2'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(-12, 6); ctx.lineTo(0, -6); ctx.lineTo(12, 6); ctx.closePath(); ctx.stroke();
@@ -305,7 +305,7 @@ const ITEMS = [
 
   /* ================= attack-pattern rewrites ================= */
   {
-    id: 'ipecac', name: 'IPECAC', desc: '眼泪落地爆炸, 伤害大增, 射速暴跌',
+    id: 'ipecac', name: 'VOLATILE CELLS', desc: '射弹落地爆炸, 伤害大增, 射速暴跌',
     icon(ctx) {
       oval(ctx, 0, 3, 10, 11); inkFill(ctx, '#6f9a3c', 2.6);
       ctx.fillStyle = '#9ec95a';
@@ -323,7 +323,7 @@ const ITEMS = [
     },
   },
   {
-    id: 'rubberCement', name: 'RUBBER CEMENT', desc: '眼泪撞墙反弹',
+    id: 'rubberCement', name: 'RICOCHET PANEL', desc: '射弹撞墙反弹',
     icon(ctx) {
       ctx.beginPath(); ctx.rect(-11, -6, 22, 14); inkFill(ctx, '#d8d2c0', 2.6);
       ctx.fillStyle = '#8c8578'; ctx.fillRect(-11, -6, 22, 4);
@@ -333,7 +333,7 @@ const ITEMS = [
     apply(p) { p.flags.bounce += 2; p.stats.damage += 0.4; },
   },
   {
-    id: 'commonCold', name: 'THE COMMON COLD', desc: '眼泪附带中毒, 持续掉血',
+    id: 'commonCold', name: 'COOLANT LEAK', desc: '射弹附带中毒, 持续掉血',
     icon(ctx) {
       oval(ctx, 0, 0, 11, 11); inkFill(ctx, '#7fae5c', 2.6);
       ctx.fillStyle = '#a7d47e';
@@ -346,7 +346,7 @@ const ITEMS = [
     apply(p) { p.flags.poison += 2.2; },
   },
   {
-    id: 'momsContact', name: "MOM'S CONTACT", desc: '眼泪让敌人变慢',
+    id: 'momsContact', name: "BRAKE CONTACTOR", desc: '射弹让敌人变慢',
     icon(ctx) {
       ctx.beginPath(); ctx.ellipse(0, 0, 12, 8, 0, 0, TAU); inkFill(ctx, 'rgba(190,225,245,0.85)', 2.4);
       ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
@@ -357,7 +357,7 @@ const ITEMS = [
     apply(p) { p.flags.slow += 1; p.stats.damage += 0.4; },
   },
   {
-    id: 'mutantSpider', name: 'MUTANT SPIDER', desc: '四重射击, 伤害 x0.6',
+    id: 'mutantSpider', name: 'QUAD RIG', desc: '四重射击, 伤害 x0.6',
     icon(ctx) {
       oval(ctx, 0, 1, 8, 7); inkFill(ctx, '#3a3a44', 2.6);
       ctx.strokeStyle = '#2a2a32'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
@@ -376,7 +376,7 @@ const ITEMS = [
     apply(p) { p.flags.extraTears += 3; p.stats.damage *= 0.6; },
   },
   {
-    id: 'sacredHeart', name: 'SACRED HEART', desc: '追踪眼泪, 伤害 x2.3, 射速下降',
+    id: 'sacredHeart', name: 'TRACKING CORE', desc: '追踪电弧, 伤害 x2.3, 射速下降',
     icon(ctx) {
       ctx.save(); ctx.scale(1.25, 1.25);
       heartPath(ctx, 0, 1, 8);
@@ -395,7 +395,7 @@ const ITEMS = [
     },
   },
   {
-    id: 'parasite', name: 'THE PARASITE', desc: '眼泪落地后分裂成两颗',
+    id: 'parasite', name: 'SPLITTER CAP', desc: '射弹落地后分裂成两颗',
     icon(ctx) {
       oval(ctx, 0, -2, 10, 9); inkFill(ctx, '#c8b47a', 2.6);
       ctx.fillStyle = '#8a7440';
@@ -408,7 +408,7 @@ const ITEMS = [
     apply(p) { p.flags.split = true; p.stats.damage *= 0.85; },
   },
   {
-    id: 'toughLove', name: 'TOUGH LOVE', desc: '25% 概率射出牙齿, 三倍伤害',
+    id: 'toughLove', name: 'ARMOR-PIERCING ROUND', desc: '25% 概率射出穿甲弹, 三倍伤害',
     icon(ctx) {
       ctx.fillStyle = '#f2ebd8';
       ctx.beginPath();
@@ -423,7 +423,7 @@ const ITEMS = [
     apply(p) { p.flags.crit += 0.25; },
   },
   {
-    id: 'lumpOfCoal', name: 'A LUMP OF COAL', desc: '眼泪飞得越远伤害越高',
+    id: 'lumpOfCoal', name: 'KINETIC CHARGE', desc: '射弹飞得越远伤害越高',
     icon(ctx) {
       blob(ctx, 0, 0, 11, 1.4, 8, 0.3); inkFill(ctx, '#2a2a30', 2.6);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
@@ -434,7 +434,7 @@ const ITEMS = [
     apply(p) { p.flags.coal += 1; p.stats.damage += 0.3; },
   },
   {
-    id: 'ouija', name: 'OUIJA BOARD', desc: '幽灵眼泪, 穿透石头',
+    id: 'ouija', name: 'PHASE EMITTER', desc: '相位射弹, 穿透障碍物',
     icon(ctx) {
       ctx.beginPath(); ctx.rect(-12, -8, 24, 16); inkFill(ctx, '#b79b6a', 2.6);
       ctx.fillStyle = '#3a2c1a';
@@ -447,7 +447,7 @@ const ITEMS = [
     apply(p) { p.flags.spectral = true; p.stats.range += 60; },
   },
   {
-    id: 'soyMilk', name: 'SOY MILK', desc: '射速暴涨, 单发伤害暴跌',
+    id: 'soyMilk', name: 'MIST INJECTOR', desc: '射速暴涨, 单发伤害暴跌',
     icon(ctx) {
       ctx.beginPath();
       ctx.moveTo(-8, 12); ctx.lineTo(8, 12); ctx.lineTo(8, -6); ctx.lineTo(0, -13); ctx.lineTo(-8, -6); ctx.closePath();
@@ -464,7 +464,7 @@ const ITEMS = [
     },
   },
   {
-    id: 'godhead', name: 'GODHEAD', desc: '眼泪带伤害光环',
+    id: 'godhead', name: 'BEACON HALO', desc: '射弹带伤害光环',
     icon(ctx) {
       const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 13);
       g.addColorStop(0, 'rgba(255,250,220,0.95)');
@@ -480,7 +480,7 @@ const ITEMS = [
 
   /* ================= familiars & survivability ================= */
   {
-    id: 'brotherBobby', name: 'BROTHER BOBBY', desc: '蓝色小跟班替你开火',
+    id: 'brotherBobby', name: 'BLUE SPOTTER', desc: '蓝色僚机无人机替你开火',
     icon(ctx) {
       oval(ctx, 0, -1, 10, 10); inkFill(ctx, '#8fb8d8', 2.6);
       for (const sd of [-1, 1]) { oval(ctx, sd * 3.4, -2, 2.4, 3); inkFill(ctx, OUTLINE, 0); }
@@ -491,7 +491,7 @@ const ITEMS = [
     apply(p) { p.flags.familiars += 1; },
   },
   {
-    id: 'sisterMaggy', name: 'SISTER MAGGY', desc: '第二个跟班, 伤害 +0.5',
+    id: 'sisterMaggy', name: 'RED SPOTTER', desc: '第二台僚机, 伤害 +0.5',
     icon(ctx) {
       oval(ctx, 0, -1, 10, 10); inkFill(ctx, '#e0a2b8', 2.6);
       ctx.fillStyle = '#b8455f';
@@ -502,19 +502,19 @@ const ITEMS = [
     apply(p) { p.flags.familiars += 1; p.stats.damage += 0.5; },
   },
   {
-    id: 'oneUp', name: '1UP!', desc: '死亡时原地复活一次',
+    id: 'oneUp', name: 'BACKUP CHIP', desc: '报废时原地重启一次',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 11); inkFill(ctx, '#5ec46a', 2.6);
       ctx.fillStyle = '#f2ffe8';
       ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
-      ctx.fillText('1UP', 0, 4);
+      ctx.fillText('RST', 0, 4);
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       oval(ctx, -4, -5, 3.4, 2.4); ctx.fill();
     },
     apply(p) { p.flags.revives += 1; },
   },
   {
-    id: 'deadCat', name: 'DEAD CAT', desc: '复活 +2, 但生命上限压到 1 心',
+    id: 'deadCat', name: 'DISPOSABLE CLONE', desc: '重启 +2, 但生命上限压到 1 心',
     icon(ctx) {
       oval(ctx, 0, 1, 10, 9); inkFill(ctx, '#5b5560', 2.6);
       for (const sd of [-1, 1]) {
@@ -538,7 +538,7 @@ const ITEMS = [
     },
   },
   {
-    id: 'holyMantle', name: 'HOLY MANTLE', desc: '每个房间免疫第一次伤害',
+    id: 'holyMantle', name: 'KINETIC SHIELD', desc: '每个房间免疫第一次伤害',
     icon(ctx) {
       ctx.beginPath();
       ctx.moveTo(0, -13); ctx.lineTo(11, -8); ctx.lineTo(11, 2);
@@ -551,7 +551,7 @@ const ITEMS = [
     apply(p) { p.flags.shield = true; p.shieldUp = true; },
   },
   {
-    id: 'wafer', name: 'THE WAFER', desc: '所有伤害 -1 (至少 1)',
+    id: 'wafer', name: 'DAMPENER PLATE', desc: '所有伤害 -1 (至少 1)',
     icon(ctx) {
       oval(ctx, 0, 0, 12, 12); inkFill(ctx, '#efe6cf', 2.6);
       ctx.strokeStyle = '#a89870'; ctx.lineWidth = 2;
@@ -563,7 +563,7 @@ const ITEMS = [
     apply(p) { p.flags.dmgReduce += 1; },
   },
   {
-    id: 'magneto', name: 'MAGNETO', desc: '拾取物自动飞向你',
+    id: 'magneto', name: 'SCAVENGER MAGNET', desc: '拾取物自动飞向你',
     icon(ctx) {
       ctx.strokeStyle = '#c33'; ctx.lineWidth = 6; ctx.lineCap = 'butt';
       ctx.beginPath(); ctx.arc(0, 2, 8, Math.PI, TAU); ctx.stroke();
@@ -577,7 +577,7 @@ const ITEMS = [
     apply(p) { p.flags.magnet += 150; },
   },
   {
-    id: 'transcendence', name: 'TRANSCENDENCE', desc: '获得飞行, 身体悬浮',
+    id: 'transcendence', name: 'HOVER RIG', desc: '获得飞行, 身体悬浮',
     icon(ctx) {
       for (const sd of [-1, 1]) {
         ctx.beginPath(); ctx.moveTo(0, 0);
@@ -593,7 +593,7 @@ const ITEMS = [
     apply(p) { p.flags.flight = true; p.flags.float = true; p.stats.speed += 10; },
   },
   {
-    id: 'theMark', name: 'THE MARK', desc: '伤害 +1.5, 移速 +18, 身上浮现印记',
+    id: 'theMark', name: 'SIGNATURE TAG', desc: '伤害 +1.5, 移速 +18, 身上浮现标签',
     icon(ctx) {
       ctx.strokeStyle = '#c8302e'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(-8, -10); ctx.lineTo(6, 4); ctx.stroke();
@@ -607,7 +607,7 @@ const ITEMS = [
 
   /* ================= straight stat sticks ================= */
   {
-    id: 'maxHead', name: "MAX'S HEAD", desc: '伤害 x1.5',
+    id: 'maxHead', name: 'BOOST HELMET', desc: '伤害 x1.5',
     icon(ctx) {
       oval(ctx, 0, 0, 11, 11); inkFill(ctx, '#e5d3b4', 2.6);
       ctx.fillStyle = '#8a6f52';
@@ -619,7 +619,7 @@ const ITEMS = [
     apply(p) { p.stats.damage *= 1.5; },
   },
   {
-    id: 'steven', name: 'STEVEN', desc: '伤害 +1',
+    id: 'steven', name: 'TWIN SENSOR', desc: '伤害 +1',
     icon(ctx) {
       oval(ctx, 0, 1, 11, 10); inkFill(ctx, '#cbb086', 2.6);
       ctx.fillStyle = '#7d5f3c';
@@ -633,7 +633,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 1; },
   },
   {
-    id: 'luckyFoot', name: 'LUCKY FOOT', desc: '幸运 +1, 掉落率提升',
+    id: 'luckyFoot', name: 'FORTUNE TOKEN', desc: '校准 +1, 掉落率提升',
     icon(ctx) {
       ctx.fillStyle = '#c8b48a';
       ctx.beginPath();
@@ -649,7 +649,7 @@ const ITEMS = [
     apply(p) { p.stats.luck += 1; },
   },
   {
-    id: 'theBelt', name: 'THE BELT', desc: '移速 +22',
+    id: 'theBelt', name: 'UTILITY BELT', desc: '移速 +22',
     icon(ctx) {
       ctx.fillStyle = '#6a4a2a';
       ctx.fillRect(-13, -4, 26, 9);
@@ -665,7 +665,7 @@ const ITEMS = [
     apply(p) { p.stats.speed += 22; },
   },
   {
-    id: 'taurus', name: 'TAURUS', desc: '移速 -20, 伤害 +2.5',
+    id: 'taurus', name: 'BULLBAR CHASSIS', desc: '移速 -20, 伤害 +2.5',
     icon(ctx) {
       oval(ctx, 0, 3, 9, 8); inkFill(ctx, '#8f6a4a', 2.6);
       for (const sd of [-1, 1]) {
@@ -684,7 +684,7 @@ const ITEMS = [
     apply(p) { p.stats.speed -= 20; p.stats.damage += 2.5; },
   },
   {
-    id: 'oddMushroom', name: 'ODD MUSHROOM', desc: '射速 +1.6, 移速 +14, 伤害 -0.8',
+    id: 'oddMushroom', name: 'MISWIRED COIL', desc: '射速 +1.6, 移速 +14, 伤害 -0.8',
     icon(ctx) {
       ctx.beginPath(); ctx.moveTo(-5, 12); ctx.quadraticCurveTo(-3, 3, -6, 2);
       ctx.lineTo(6, 2); ctx.quadraticCurveTo(3, 3, 5, 12); ctx.closePath();
@@ -697,7 +697,7 @@ const ITEMS = [
     apply(p) { p.stats.fireRate += 1.6; p.stats.speed += 14; p.stats.damage -= 0.8; },
   },
   {
-    id: 'proptosis', name: 'PROPTOSIS', desc: '眼泪起手三倍伤害, 越飞越弱',
+    id: 'proptosis', name: 'CLOSE-CIRCUIT TAP', desc: '射弹起手三倍伤害, 越飞越弱',
     icon(ctx) {
       oval(ctx, 0, 0, 13, 12); inkFill(ctx, '#f3e9d8', 2.8);
       oval(ctx, 0, 0, 8, 8); inkFill(ctx, '#b8453c', 2.4);
@@ -710,7 +710,7 @@ const ITEMS = [
     apply(p) { p.flags.proptosis = true; p.stats.damage += 0.5; },
   },
   {
-    id: 'pageOfDeath', name: 'THE NECRONOMICON', desc: '伤害 +1.2, 射程 +90',
+    id: 'pageOfDeath', name: 'FAULT LOG', desc: '伤害 +1.2, 射程 +90',
     icon(ctx) {
       ctx.beginPath(); ctx.rect(-10, -12, 20, 24); inkFill(ctx, '#4a3550', 2.8);
       ctx.fillStyle = '#e6dcc4';
@@ -725,7 +725,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 1.2; p.stats.range += 90; },
   },
   {
-    id: 'rosary', name: 'ROSARY', desc: '射速 +0.5, 生命上限 +1 心',
+    id: 'rosary', name: 'CABLE SLEEVE', desc: '射速 +0.5, 生命上限 +1 心',
     icon(ctx) {
       ctx.strokeStyle = '#c8b48a'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(0, -3, 9, 0, TAU); ctx.stroke();
@@ -742,7 +742,7 @@ const ITEMS = [
     apply(p) { p.stats.fireRate += 0.5; p.addMaxHp(2); p.heal(2); },
   },
   {
-    id: 'bloodClot', name: 'BLOOD CLOT', desc: '伤害 +1, 射程 +50',
+    id: 'bloodClot', name: 'RUST SEAL', desc: '伤害 +1, 射程 +50',
     icon(ctx) {
       blob(ctx, 0, 0, 11, 2.6, 10, 0.28); inkFill(ctx, '#8f1b22', 2.8);
       ctx.fillStyle = '#c8323a';
@@ -753,7 +753,7 @@ const ITEMS = [
     apply(p) { p.stats.damage += 1; p.stats.range += 50; },
   },
   {
-    id: 'nineVolt', name: 'NINE VOLT', desc: '射速 +1.1',
+    id: 'nineVolt', name: 'POWER CELL', desc: '射速 +1.1',
     icon(ctx) {
       ctx.beginPath(); ctx.rect(-8, -11, 16, 22); inkFill(ctx, '#3a3a44', 2.6);
       ctx.fillStyle = '#c8a83c';
@@ -767,7 +767,7 @@ const ITEMS = [
     apply(p) { p.stats.fireRate += 1.1; },
   },
   {
-    id: 'ceremonialRobes', name: 'CEREMONIAL ROBES', desc: '伤害 +1.8, 暗黑光环',
+    id: 'ceremonialRobes', name: 'INSULATED ROBE', desc: '伤害 +1.8, 杂讯光环',
     icon(ctx) {
       ctx.beginPath();
       ctx.moveTo(0, -13); ctx.lineTo(10, -6); ctx.lineTo(8, 13); ctx.lineTo(-8, 13);
@@ -795,7 +795,7 @@ const ITEMS = [
     apply(p) { p.addMaxHp(2); p.flags.knockback += 60; },
   },
   {
-    id: 'tacticalFlashlight', name: 'TACTICAL FLASHLIGHT', desc: '眼泪减速, 射程 +80',
+    id: 'tacticalFlashlight', name: 'TACTICAL FLASHLIGHT', desc: '射弹减速, 射程 +80',
     icon(ctx) { ctx.beginPath(); ctx.rect(-5, -12, 10, 22); inkFill(ctx, '#2a2a32', 2.4);
       ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(0, -12, 6, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#444'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -12, 6, 0, TAU); ctx.stroke(); },
@@ -815,7 +815,7 @@ const ITEMS = [
     apply(p) { p.flags.familiars += 1; p.flags.aura = true; },
   },
   {
-    id: 'reflectiveVest', name: 'REFLECTIVE VEST', desc: '眼泪反弹, 生命上限 +1 心',
+    id: 'reflectiveVest', name: 'REFLECTIVE VEST', desc: '射弹反弹, 生命上限 +1 心',
     icon(ctx) { ctx.beginPath(); ctx.rect(-10, -12, 20, 24); inkFill(ctx, '#d8a020', 2.4);
       ctx.strokeStyle = '#f0f0f0'; ctx.lineWidth = 1.8; for (let i = -8; i <= 8; i += 6) { ctx.beginPath(); ctx.moveTo(i, -12); ctx.lineTo(i + 3, 12); ctx.stroke(); } },
     apply(p) { p.flags.bounce += 1; p.addMaxHp(2); },

@@ -27,13 +27,13 @@
 <table>
 <tr>
 <td width="33%"><img src="screenshots/04-combat-room.png" alt="战斗房"></td>
-<td width="33%"><img src="screenshots/H-brimstone-laser.png" alt="Brimstone"></td>
-<td width="33%"><img src="screenshots/BOSS-hush.png" alt="Hush"></td>
+<td width="33%"><img src="screenshots/H-brimstone-laser.png" alt="ARC WELDER"></td>
+<td width="33%"><img src="screenshots/BOSS-hush.png" alt="广播回声投影"></td>
 </tr>
 <tr>
-<td width="33%"><img src="screenshots/L07-womb.png" alt="Womb"></td>
-<td width="33%"><img src="screenshots/L11-cathedral.png" alt="Cathedral"></td>
-<td width="33%"><img src="screenshots/BOSS-satan.png" alt="Satan"></td>
+<td width="33%"><img src="screenshots/L06-equipment.png" alt="设备层"></td>
+<td width="33%"><img src="screenshots/L10-control.png" alt="控制层"></td>
+<td width="33%"><img src="screenshots/BOSS-satan.png" alt="末班主机"></td>
 </tr>
 </table>
 
@@ -89,7 +89,7 @@ URL 参数：
 | 按键 | 作用 |
 |---|---|
 | `W` `A` `S` `D` | 移动 |
-| `↑` `↓` `←` `→` | 向对应方向发射眼泪（同时按住时以最后按下的方向为准，与原作一致） |
+| `↑` `↓` `←` `→` | 向对应方向发射射弹（同时按住时以最后按下的方向为准） |
 | `P` | 暂停 |
 | `M` | 开关音效 |
 | `Enter` / `Space` | 开始 / 重新开始 |
@@ -119,11 +119,11 @@ index.html          画布 + 开始/死亡/通关/暂停界面 + 触控 UI
 css/style.css       外围界面样式
 js/util.js          常量、数学、播种随机、粒子系统、屏幕震动、程序化音效
 js/art.js           全部程序化绘图：地板烘焙、墙体、门、角色、5 种敌人、2 个 Boss、
-                    眼泪、激光、石头、坑、尖刺、拾取物、基座、宝箱、活板门、后处理
-js/dungeon.js       楼层平面生成（复刻原作 BFS 算法）+ 10 层地铁区域 + 13 种房间布局
+                    射弹、激光、石头、坑、尖刺、拾取物、基座、宝箱、活板门、后处理
+js/dungeon.js       楼层平面生成（BFS 算法）+ 10 层地铁区域 + 13 种房间布局
                     + 每层敌人池 + Boss 池 + 商店房 + 目标房（restorePower/defendTerminal）
-js/items.js         55 件道具（含各自的程序化图标与效果）+ 不重复道具池
-js/entities.js      玩家、眼泪模板、11 种敌人 AI、10 个 Boss 状态机
+js/items.js         65 件道具（含各自的程序化图标与效果）+ 不重复道具池
+js/entities.js      玩家、射弹模板、11 种敌人 AI、10 个 Boss 状态机
 js/game.js          状态机、房间生命周期、碰撞、掉落、HUD、小地图、房间切换动画、商店
 js/main.js          输入（键盘 + 触控摇杆）、缩放适配、界面流程、window.__game 调试接口
 test/               自动化测试（见下）
@@ -182,8 +182,8 @@ Boss 底层代码 key 沿用（`monstro`/`gateArray`/...，状态机零改动）
 ![商店](screenshots/X-shop.png)
 
 ### 射击战斗
-- 眼泪继承部分玩家速度（原作手感）、带高度与落地飞溅、命中有击退
-- 射速冷却、屏幕震动、**命中停顿**（hit-stop，命中瞬间冻结几帧）、受击白/红描边闪烁、血液粒子与永久地面血渍
+- 射弹继承部分玩家速度、带高度与落地飞溅、命中有击退
+- 射速冷却、屏幕震动、**命中停顿**（hit-stop，命中瞬间冻结几帧）、受击几何闪白 + 故障红断续轮廓、机械碎片/电弧/黑烟粒子与永久地面烙印
 - 受击有**硬直**（0.2s），击退才真正推得动人——否则移动代码下一帧就把冲量抹平，
   导致无敌帧一结束立刻被连续命中
 
@@ -191,17 +191,17 @@ Boss 底层代码 key 沿用（`monstro`/`gateArray`/...，状态机零改动）
 
 | 敌人 | 移动 | 攻击 / 特性 |
 |---|---|---|
-| **Gaper** 哭脸怪 | 直线追击，进入视野后永久加速 | 接触伤害 |
-| **Pooter** 飞蝇 | 悬空、保持中距、横向游走（飞行，无视地形） | 定期单发瞄准弹 |
-| **Horf** 吐口怪 | 完全固定（只被击退推动） | 3 连扇形弹幕 |
-| **Attack Fly** 苍蝇 | 高速不规则突进、撞墙反弹 | 接触伤害 |
-| **Clotty** 血块 | 缓慢跳跃逼近 | 四向十字齐射 |
-| **Boom Fly** 爆炸蝇 | 匀速直线漂移、撞墙反弹 | **死亡时爆炸**：环形弹幕 + 范围伤害 |
-| **Hopper** 跳虫 | 蓄力后一次性大跳（滞空无法被击中位移） | 接触伤害 |
-| **Maw** 血口 | 悬空保持远距 | 蓄力后吐一颗**两倍伤害的巨型血球** |
-| **Globin** 泥人 | 直线追击 | **第一次被打死只会瘫成一滩，2.4 秒后重组复活** |
-| **Knight** 骑士 | 朝面向缓慢推进，面甲转向有延迟 | **正面 92% 免伤**——必须绕到背后打 |
-| **Vis** 血肠 | 缓慢逼近 | 锁定方向蓄力 0.85s 后发射**贯穿全场的血腥激光**（紫色，可侧步躲开） |
+| **Gaper** 故障仆役 | 直线追击，进入视野后永久加速 | 接触伤害 |
+| **Pooter** 巡飞哨机 | 悬空、保持中距、横向游走（飞行，无视地形） | 定期单发瞄准弹 |
+| **Horf** 固定炮台 | 完全固定（只被击退推动） | 3 连扇形弹幕 |
+| **Attack Fly** 冲撞无人机 | 高速不规则突进、撞墙反弹 | 接触伤害 |
+| **Clotty** 跳荡溅射体 | 缓慢跳跃逼近 | 四向十字齐射 |
+| **Boom Fly** 自爆无人机 | 匀速直线漂移、撞墙反弹 | **死亡时爆炸**：环形弹幕 + 范围伤害 |
+| **Hopper** 蓄力跳件 | 蓄力后一次性大跳（滞空无法被击中位移） | 接触伤害 |
+| **Maw** 远程蓄能体 | 悬空保持远距 | 蓄力后吐一颗**两倍伤害的巨型动能弹** |
+| **Globin** 重组残骸 | 直线追击 | **第一次被打死只会瘫成一滩，2.4 秒后重组复活** |
+| **Knight** 护甲哨兵 | 朝面向缓慢推进，面甲转向有延迟 | **正面 92% 免伤**——必须绕到背后打 |
+| **Vis** 贯穿激光柱 | 缓慢逼近 | 锁定方向蓄力 0.85s 后发射**贯穿全场的电弧激光**（紫色，可侧步躲开） |
 
 所有敌人进入房间时有 0.55s（Boss 0.9s）**具现化保护期**（浮现动画 + 光环），
 避免开门瞬间白送一颗心。第 9 层起普通敌人接触伤害 +1。
@@ -236,35 +236,35 @@ Boss 的接触伤害只在它真正扑上来时生效（`e.aggro`），站在发
 击杀敌人小概率。一局内不重复（道具池洗牌）。
 
 **改变攻击方式**（21 件）
-Brimstone（蓄力血腥激光）、Technology（穿透激光弹）、The Inner Eye（三重射击）、
-20/20（双重射击）、Mutant Spider（四重射击）、Spoon Bender / Sacred Heart（追踪）、
-Cupid's Arrow（穿透）、My Reflection（回旋）、Polyphemus（巨型眼泪）、
-Loki's Horns（25% 四向齐射）、Cube of Meat（环绕肉块）、
-**Ipecac**（眼泪落地爆炸，会炸到自己）、**Rubber Cement**（撞墙反弹）、
-**The Common Cold**（中毒持续掉血）、**Mom's Contact**（命中减速 55%）、
-**Ouija Board**（幽灵眼泪穿透石头）、**The Parasite**（落地分裂成两颗）、
-**Tough Love**（25% 概率射出三倍伤害的牙齿）、**A Lump of Coal**（飞得越远伤害越高）、
-**Proptosis**（起手三倍伤害、越飞越弱）、**Godhead**（眼泪自带伤害光环）、
-**Soy Milk**（射速暴涨 + 单发伤害暴跌）
+ARC WELDER（蓄力电弧激光）、SIGNAL EMITTER（穿透信号弹）、DUAL-BAND SCANNER（三重射击）、
+TWIN EMITTER（双重射击）、QUAD RIG（四重射击）、HOMING BEACON / TRACKING CORE（追踪）、
+LOCATOR BOLT（穿透）、ECHO TRANSCEIVER（回旋）、HEAVY WELDER（巨型射弹）、
+QUAD COIL（25% 四向齐射）、ORBITAL DRONE（环绕无人机）、
+**VOLATILE CELLS**（射弹落地爆炸，会炸到自己）、**RICOCHET PANEL**（撞墙反弹）、
+**COOLANT LEAK**（中毒持续掉血）、**BRAKE CONTACTOR**（命中减速 55%）、
+**PHASE EMITTER**（相位射弹穿透障碍物）、**SPLITTER CAP**（落地分裂成两颗）、
+**ARMOR-PIERCING ROUND**（25% 概率射出三倍伤害的穿甲弹）、**KINETIC CHARGE**（飞得越远伤害越高）、
+**CLOSE-CIRCUIT TAP**（起手三倍伤害、越飞越弱）、**BEACON HALO**（射弹自带伤害光环）、
+**MIST INJECTOR**（射速暴涨 + 单发伤害暴跌）
 
 **改变生存方式**（7 件）
-**Holy Mantle**（每个房间免疫第一次伤害，有可见护盾泡）、**The Wafer**（所有伤害 -1）、
-**1UP!** / **Dead Cat**（死亡时原地复活）、**Brother Bobby** / **Sister Maggy**
-（跟随的小跟班自动向最近敌人开火）、**Magneto**（拾取物自动飞向你）
+**KINETIC SHIELD**（每个房间免疫第一次伤害，有可见护盾泡）、**DAMPENER PLATE**（所有伤害 -1）、
+**BACKUP CHIP** / **DISPOSABLE CLONE**（报废时原地重启）、**BLUE SPOTTER** / **RED SPOTTER**
+（跟随的僚机无人机自动向最近敌人开火）、**SCAVENGER MAGNET**（拾取物自动飞向你）
 
 **改变属性数值**（20 件）
-Sad Onion、Number One、Wire Coat Hanger、Nine Volt、Rosary、Odd Mushroom（射速）、
-Cricket's Head、Blood of the Martyr、Max's Head、Steven、Blood Clot、Iron Bar、
-Taurus、The Necronomicon、Ceremonial Robes（伤害）、Speed Ball、The Belt（移速/弹速）、
-Breakfast（生命上限）、Lucky Foot（幸运）
+TUNING WRENCH、PRIMARY COIL、COIL HANGER、POWER CELL、CABLE SLEEVE、MISWIRED COIL（射速）、
+POWER CALIPER、BROKEN CAPACITOR、BOOST HELMET、TWIN SENSOR、RUST SEAL、PRY BAR、
+BULLBAR CHASSIS、FAULT LOG、INSULATED ROBE（伤害）、MOMENTUM FLYWHEEL、UTILITY BELT（移速/弹速）、
+RATION PACK（生命上限）、FORTUNE TOKEN（校准）
 
 **改变角色外观**（8 件）
-Magic Mushroom（体型变大 + 红斑）、Lord of the Pit（恶魔翅膀 + 飞行，可越过坑洞）、
-**Transcendence**（整个人浮空）、The Halo / Godhead / Sacred Heart（头顶光环）、
-Pentagram / Ceremonial Robes（暗紫光环）、**The Mark**（脚下旋转的血色印记）、
-Cube of Meat（环绕肉块）、Holy Mantle（护盾泡）
+OVERCHARGE CELL（体型变大 + 红斑）、GRAVITY BOOTS（异常翼 + 飞行，可越过坑洞）、
+**HOVER RIG**（整个人浮空）、AURA EMITTER / BEACON HALO / TRACKING CORE（头顶光环）、
+ANOMALY SIGIL / INSULATED ROBE（暗紫光环）、**SIGNATURE TAG**（脚下旋转的印记）、
+ORBITAL DRONE（环绕无人机）、KINETIC SHIELD（护盾泡）
 
-![跟班 / 护盾 / 印记](screenshots/Y-familiars.png)
+![僚机 / 护盾 / 标签](screenshots/Y-familiars.png)
 
 ### 属性系统
 生命值（半心为单位，起始 4 心）、伤害、射速、射程、弹速、移速。
@@ -285,16 +285,19 @@ Cube of Meat（环绕肉块）、Holy Mantle（护盾泡）
 ![死亡界面](screenshots/13-death-screen.png)
 
 ### 美术风格（全代码绘制）
-参考原作视觉特征：极重的近黑描边、病态苍白的肉色、褪色脏污的棕石、无处不在的血。
+暗色工业卡通：深蓝灰空间 + 黄黑警示 + 故障红 + 青绿终端光。四区按蓝灰明度建立深度，
+不回退到棕色、肉红、米黄或肉膜/眼球/血腥识别链。
 
-- 地板每间房**烘焙一次**到离屏 canvas：逐格随机石色、颗粒噪点、裂纹、
-  大尺度有机斑块（打散网格感）、四角积垢、干涸血渍与飞溅点
-- **Womb 系章节完全换一套烘焙**：没有地砖网格，改成层叠的血肉瓣 + 爬行的血管 + 毛孔，
-  墙面也跳过砖缝改用搏动的膜；? ? ? 层把血管换成冷蓝发光
-- 章节点缀直接烘进地板：Catacombs / Necropolis 撒骨骸并在墙里嵌头骨，
-  Sheol 烧出余烬光斑，Cathedral / The Chest 打上大理石纹与彩窗拱门的暖光
-- 墙体砖缝错缝排布、墙面血渍、墙角蛛网、墙脚投影渐变
-- 门有拱券、门框砖缝、开启时门板缩进 + 暖光溢到地面；关闭时双门板 + 骷髅/星星/门钉装饰
+- 地板每间房**烘焙一次**到离屏 canvas：站台板 / 轨道槽 / 六边形模块 / 控制台岛按区域铺底，
+  黄黑警示带、青绿扫描线、金属螺栓与编号点缀
+- **四区独立烘焙**：站台层（矩形站台板 + 冷白荧光灯）、隧道层（枕木 + 弧形拱顶 + 蒸汽脉冲）、
+  设备层（设备柜阶梯轮廓 + FAULT 红故障灯 + 焊接火花）、控制层（服务器柜 + 悬挂屏幕 + 信号噪点 + 故障红断续灯带）
+- 章节点缀直接烘进地板：隧道接头黄色小三角、设备高压区黄黑边框、控制层系统过载红色警告符号
+- 墙体：金属梁、立柱、顶棚切线，横向长条与直角转折，不用砖石 / 肉膜 / 器官
+- 门：闸机 / 封锁门金属框，开启时门板缩进 + 青绿溢光；关闭时双门板 + 警示标识 / 数据点
+- 受击反馈：几何闪白 + 故障红断续轮廓 + 扫描错位，粒子为机械碎片 / 电弧 / 黑烟，不做血液喷溅
+- 敌人 silhouette：轨道异常体、机械骨架、信号裂解体、闸机结构、电弧投影等折线 / 分层板件组合，
+  不以肉块 / 眼球 / 五官为识别
 - 角色：巨大光头 + 小身体 + 永久流泪的下垂眼 + 皱眉阴影；朝上时画后脑（渐变头顶 + 后颈折线 + 发丝），不是一颗白蛋
 - 敌人绘图在**固定参考半径下作画后整体缩放**，所以调整碰撞半径不会让五官和身体脱节
 - 后处理：径向暗角 + 叠加胶片颗粒
@@ -334,10 +337,10 @@ python3 test/visual.py      # 摆拍特定场景的美术复查截图
   房间数分布 5:27 / 6:71 / 7:78 / 8:53 / 9:67 / 10:75 / 11:54 / 12:44 / 13:131（重构前 12 层基线），
   10 个 Boss 全部出现过。
 - **商店**：没钱时走上去买不走东西；给够钱后自动成交、正确扣款、确实拿到道具或红心。
-- **Holy Mantle**：第一次受伤血量不变，第二次正常掉血。
-- **1UP**：致命伤变成原地复活而不是结束游戏。
-- **中毒**：眼泪消失之后敌人仍在持续掉血。
-- **跟班**：玩家全程不开火，靶子血量仍在下降 —— 伤害只可能来自跟班。
+- **KINETIC SHIELD**：第一次受伤血量不变，第二次正常掉血。
+- **BACKUP CHIP**：致命伤变成原地重启而不是结束游戏。
+- **中毒**：射弹消失之后敌人仍在持续掉血。
+- **僚机**：玩家全程不开火，靶子血量仍在下降 —— 伤害只可能来自僚机。
 - **Knight**：正面 20 点伤害只吃到 1.6，背面吃满 20。
 - **Globin**：第一次被打死不算死，瘫成一滩后重组。
 
@@ -346,34 +349,34 @@ python3 test/visual.py      # 摆拍特定场景的美术复查截图
 > ⚠ 下表为**章节重构前 13 层版本**的基线实测数据，引用原作层号与 Boss 名。重构为 10 层地铁区域后
 > 需按新章节表重跑（`test/bossfight.py` 的 CASES 同步更新见 METRO-003 §9 R4），数据待补。
 
-每个 Boss 在它自己的楼层、用"每层 2 件道具"的合理配装、由机器人在**无无敌**状态下实战：
+每个 Boss 在它自己的楼层、用"每层 2 件道具"的合理配装、由机器人在**无无敌**状态下实战（下表为重构前 12 层结构的实测基线，新版 10 层结构复用同一 Boss 池，Boss 命名采用地铁机械语义，与 entities.js 显示名同步）：
 
 | 层 | Boss | 结果 | Boss 血量 | 玩家剩余 | 用时 |
 |---|---|---|---|---|---|
-| 1 | MONSTRO | **击杀** | 160 → 0 | 8/8 | 15.1s |
-| 1 | DUKE OF FLIES | **击杀** | 140 → 0 | 7/8 | 26.3s |
-| 2 | LARRY JR. | **击杀** | 243 → 0 | 4/8 | 20.1s |
-| 3 | CHUB | **击杀** | 393 → 0 | 6/10 | 22.5s |
-| 4 | GURDY | **击杀** | 545 → 0 | 5/10 | 12.2s |
-| 5 | MONSTRO II | **击杀** | 805 → 0 | 2/12 | 16.9s |
-| 6 | MOM | 死亡 | 1031 → 231（打掉 78%） | 0 | 11.9s |
-| 7 | SCOLEX | 死亡 | 1319 → 163（打掉 88%） | 0 | 9.5s |
-| 8 | MOM'S HEART | 死亡 | 1801 → 344（打掉 81%） | 0 | 34.6s |
-| 9 | HUSH | **击杀** | 2450 → 0 | 12/16 | 25.8s |
-| 10 | SATAN | **击杀** | 3320 → 0 | 6/16 | 20.8s |
-| 11 | ISAAC | **击杀** | 4486 → 0 | 4/18 | 38.8s |
-| 12 | ? ? ? | **击杀** | 6347 → 0 | 4/18 | 74.6s |
-| — | **对照组**：L12 ??? + **0 道具** | 死亡 | 打掉 0% | 0 | — |
+| 1 | 压力罐车 PRESSURE TANK | **击杀** | 160 → 0 | 8/8 | 15.1s |
+| 1 | 清扫机 SWEEPER | **击杀** | 140 → 0 | 7/8 | 26.3s |
+| 2 | 行李输送带 CONVEYOR | **击杀** | 243 → 0 | 4/8 | 20.1s |
+| 3 | 行李拖车 BAGGAGE CART | **击杀** | 393 → 0 | 6/10 | 22.5s |
+| 4 | 检修炮塔 REPAIR TURRET | **击杀** | 545 → 0 | 5/10 | 12.2s |
+| 5 | 维护压力机 HEAVY PRESS | **击杀** | 805 → 0 | 2/12 | 16.9s |
+| 6 | 车门网络 DOOR NETWORK | 死亡 | 1031 → 231（打掉 78%） | 0 | 11.9s |
+| 7 | 钻掘履带 TRACK DRILL | 死亡 | 1319 → 163（打掉 88%） | 0 | 9.5s |
+| 8 | 脉冲电源模块 PULSE MODULE | 死亡 | 1801 → 344（打掉 81%） | 0 | 34.6s |
+| 9 | 广播回声投影 ECHO BROADCAST | **击杀** | 2450 → 0 | 12/16 | 25.8s |
+| 10 | 末班主机 MAINFRAME | **击杀** | 3320 → 0 | 6/16 | 20.8s |
+| 11 | 信号源 SIGNAL SOURCE | **击杀** | 4486 → 0 | 4/18 | 38.8s |
+| 12 | 末班幽灵 GHOST TRAIN | **击杀** | 6347 → 0 | 4/18 | 74.6s |
+| — | **对照组**：L12 末班幽灵 + **0 道具** | 死亡 | 打掉 0% | 0 | — |
 
-三次失手集中在 MOM / SCOLEX / MOM'S HEART —— 这三个的攻击最难被"只在轴对齐时开火"的
-机器人躲开（Mom 的踩击追着你落点、Scolex 只有尾巴能打、Mom's Heart 是纯弹幕）。
+三次失手集中在 车门网络 / 钻掘履带 / 脉冲电源模块 —— 这三个的攻击最难被"只在轴对齐时开火"的
+机器人躲开（车门网络的踩击追着你落点、钻掘履带只有尾巴能打、脉冲电源模块是纯弹幕）。
 它们仍被打到只剩 12%–19% 血。零道具对照组在最终层连 1% 都打不掉，说明构筑确实决定战力。
 
 ### 4. 机器人全流程试玩 `test/botrun.py` — **无死锁、无报错**
 
 `test/bot.js` 是一个页面内机器人，**只通过和人类相同的输入接口**
 （`__game.press/release/move`）操作：瞄准时先在某一轴对齐再开火（四向射击必须走位）、
-风筝拉距、躲避飞来的眼泪、绕开石头与坑、Boss 蓄力时侧向拉开、
+风筝拉距、躲避飞来的射弹、绕开石头与坑、Boss 蓄力时侧向拉开、
 先探索完普通房再打 Boss、卡住时随机脱困。
 
 本次为了让测试结果诚实，还修了机器人自己的三个毛病（详见 `REPORT.md`）：
@@ -402,12 +405,12 @@ Boss 血量的指数就是照这条曲线定的。第一版按线性缩放时，
 
 ### 6. 美术复查
 `test/gallery.py` 为**每一层出一张战斗房截图、每一个 Boss 出一张开打截图**，
-`test/visual.py` 另外摆拍敌人一览、命中反馈、满配角色、Brimstone 激光等场景，
-逐张人工看图评估是否贴近原作，不像就改画法重截。本轮据此修掉了
-??? 只有头没有身子、撒旦的角太小、妈妈的脚看不出是脚、
-Womb 层墙上还留着砖缝、Catacombs 骨头大得抢戏、深层小地图盖住战场 等问题。
+`test/visual.py` 另外摆拍敌人一览、命中反馈、满配角色、ARC WELDER 激光等场景，
+逐张人工看图评估是否贴近目标视效，不像就改画法重截。本轮据此修掉了
+末班幽灵只有头没有身子、末班主机的角太小、车门网络的腿看不出是腿、
+设备层墙面误用砖缝、隧道层残骸大得抢戏、深层小地图盖住战场 等问题。
 
-![Womb](screenshots/L07-womb.png)
+![设备层](screenshots/L06-equipment.png)
 
 ---
 
@@ -425,7 +428,7 @@ Womb 层墙上还留着砖缝、Catacombs 骨头大得抢戏、深层小地图�
 - 多数层的 Boss 池是两选一；第 1–2 层与第 10 层为固定 Boss `gateArray`（教学 + 终局二阶段复用），
   第 3–9 层每层两个候选 Boss。
 - 难度曲线是照机器人的 DPS 标定的。人类玩家比机器人强得多，
-  所以对人来说前中期可能偏轻松；如果拿到 Brimstone / Polyphemus 这类强力构筑会更明显。
+  所以对人来说前中期可能偏轻松；如果拿到 ARC WELDER / HEAVY WELDER 这类强力构筑会更明显。
 
 ---
 

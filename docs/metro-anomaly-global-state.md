@@ -112,7 +112,7 @@ const scale = def.noScale ? 1 : (def.boss ? Math.pow(1.28, level-1) : Math.pow(1
 
 - `def.noScale`（gateArray）**豁免**，保持 Lead 决策的 hp=1200 静态（`vslice §0` C2 裁定）。
 - 满级 LAL=100 时普通敌 +35% hp、Boss +35% hp。中位 LAL≈40 时 +14%。
-- **contact 伤害不改**（避免与「Womb 起扣整心」`entities.js:2274` 叠加过狠），只缩 hp。
+- **contact 伤害不改**（避免与「设备层起扣整心」`entities.js:2274` 叠加过狠），只缩 hp。
 
 ### 3.2 灯光（画面变暗）
 

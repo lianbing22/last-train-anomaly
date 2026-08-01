@@ -1,0 +1,4 @@
+# CI 测试依赖（仅 playwright；项目本体是零依赖静态站）。
+# 锁定 major.minor，避免 setup-python cache: 'pip' 找不到依赖文件，
+# 同时减少上游版本漂移风险。
+playwright>=1.40,<2.0

@@ -123,15 +123,35 @@ def main():
         print("\n[5] 进入战斗房间 / 门的开合")
         dirs = page.evaluate("() => window.__game.doorDirs()")
         check("起始房间至少有一扇门", len(dirs) >= 1, str(dirs))
-        # walk to a combat room through the door graph
+        # walk to a combat room through the door graph.
+        # NOTE: __game.goDoor(dir) → game.goThrough(dir) 改变当前房间 (game.js:286
+        # enterRoom)，因此遍历起始房多扇门时，第一次 goDoor 后已离开起始房，后续
+        # goDoor(d2) 会在新房间而非起始房找门 → 测试逻辑 bug。修复：每扇门试过后
+        # 若没进 normal，沿反方向 goDoor 回起始房再试下一扇。同时 transition 动画
+        # (STATE.TRANS, dur 0.3s) 在 CI ubuntu runner 上时序波动，用轮询代替固定 sleep。
+        OPP = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}
+
+        def wait_settled(timeout=2.5):
+            """轮询直到 transition 完成 (state=playing 且 room 就绪)。"""
+            deadline = time.time() + timeout
+            s = snap(page)
+            while time.time() < deadline:
+                if s.get("state") == "playing" and s.get("room"):
+                    return s
+                page.wait_for_timeout(80)
+                s = snap(page)
+            return s
+
         entered = None
         for d in dirs:
             page.evaluate(f"() => window.__game.goDoor('{d}')")
-            page.wait_for_timeout(500)
-            s = snap(page)
-            if s["room"]["type"] == "normal":
+            s = wait_settled()
+            if s.get("room") and s["room"].get("type") == "normal":
                 entered = s
                 break
+            # 没进 normal：沿反方向回起始房，等 transition 完成再试下一扇门
+            page.evaluate(f"() => window.__game.goDoor('{OPP[d]}')")
+            wait_settled()
         check("成功进入一个普通战斗房", entered is not None,
               entered["room"]["type"] if entered else "none")
         if entered:

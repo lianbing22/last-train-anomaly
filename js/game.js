@@ -132,11 +132,19 @@ class Game {
     if (!def) return;
     const has = room.props.some(o => o.kind === def.kind);
     if (!has) {
+      const isDefend = def.kind === 'repairTerminal';
       room.props.push({
         kind: def.kind, x: VIEW_W / 2, y: VIEW_H / 2 - 30, r: 24, solid: false,
-        progress: 0, timeLeft: def.timeLimit, hp: def.terminalHp, maxHp: def.terminalHp,
+        progress: 0,
+        // defendTerminal: kill-based completion (no timeLeft countdown)
+        kills: 0, required: def.killsRequired || 0,
+        hp: def.terminalHp || 0, maxHp: def.terminalHp || 0,
+        atkCd: 0,                                  // per-attacker contact tick timer
         spawnCd: def.spawnInterval, state: 'active', drawRef: def.draw,
       });
+      // Mark spawnCd so the first defender spawns quickly after room enter, not
+      // after a full spawnInterval of silence.
+      if (isDefend) room.props[room.props.length - 1].spawnCd = 0.4;
     }
     room.goalDone = room.goalDone || false;
     if (!room.bannerShown) {
@@ -146,14 +154,16 @@ class Game {
   }
 
   /* Metro: per-frame objective room tick.
-     - restorePower: terminal.progress fills while the player stands near it
-       and no enemies are present; fills to 1 → goalDone.
-     - defendTerminal: terminal.timeLeft drains; if it hits 0 with the terminal
-       still active the goal is done (success). If terminal.hp hits 0 first the
-       goal is failed (still marks goalDone so the room unlocks — design doc §6
-       treats a failed defend as a non-blocking outcome for floor progression).
-     Defender waves are spawned from terminal.spawnCd; attackers get
-     e.targetTerminal set so the AI steering hook routes them in. */
+     - restorePower (powerTerminal): terminal.progress fills while the player
+       stands near it and no enemies are present; fills to 1 → goalDone.
+     - defendTerminal (repairTerminal): goalDone is reached by kill count
+       (handled in killEnemy → _registerDefendKill). This tick only spawns
+       attackers on spawnInterval and applies their contact damage to the
+       terminal hp; hp<=0 → _completeObjective(false) (room still unlocks).
+     Attackers get e.targetTerminal set so the AI steering hook + this tick
+     route them onto the terminal. Completion path was previously timeLeft
+     countdown (broke on frame 1 because OBJECTIVE_DEFS had timeLimit:0); see
+     audit comment 6dd9da23 / T1·P0 fix. */
   _updateObjective(dt) {
     const r = this.room;
     const def = OBJECTIVE_DEFS[r.objective];
@@ -169,8 +179,7 @@ class Game {
       if (near && this.enemies.length === 0) term.progress = Math.min(1, (term.progress || 0) + dt / Math.max(0.0001, def.required));
       if (term.progress >= 1) this._completeObjective(term, true);
     } else if (def.kind === 'repairTerminal') {
-      term.timeLeft = Math.max(0, (term.timeLeft || 0) - dt);
-      // spawn defender waves
+      // spawn attacker waves up to the concurrent cap
       term.spawnCd = (term.spawnCd || 0) - dt;
       if (term.spawnCd <= 0 && this.enemies.length < def.maxGuardians) {
         term.spawnCd = def.spawnInterval;
@@ -180,9 +189,36 @@ class Game {
           e.targetTerminal = term;
         }
       }
+      // Attackers in contact with the terminal chew through its hp. Each
+      // attacker ticks METRO_TERM_ATK_CD damage on its own cadence so piling
+      // multiple up actually drops the bar faster — the player has to peel
+      // them off instead of facetanking the terminal.
+      for (const e of this.enemies) {
+        if (!e.targetTerminal || e.targetTerminal !== term) continue;
+        const dd = (e.x - term.x) ** 2 + (e.y - term.y) ** 2;
+        if (dd < (term.r + e.r + 6) ** 2) {
+          e.atkCd = (e.atkCd || 0) - dt;
+          if (e.atkCd <= 0) {
+            e.atkCd = METRO_TERM_ATK_CD;
+            term.hp = Math.max(0, term.hp - 1);
+          }
+        }
+      }
       if (term.hp <= 0) this._completeObjective(term, false);
-      else if (term.timeLeft <= 0) this._completeObjective(term, true);
     }
+  }
+
+  /* defendTerminal kill bookkeeping. Called from killEnemy for any enemy that
+     was targeting the active terminal. Reaching killsRequired completes the
+     objective with success=true. Decoupled from _updateObjective so a kill
+     registers on the exact frame the player earns it, not on the next tick. */
+  _registerDefendKill(e) {
+    const term = e.targetTerminal;
+    if (!term || term.state !== 'active') return;
+    const def = OBJECTIVE_DEFS[this.room.objective];
+    if (!def || def.kind !== 'repairTerminal') return;
+    term.kills = Math.min(term.required || def.killsRequired, (term.kills || 0) + 1);
+    if (term.kills >= (term.required || def.killsRequired)) this._completeObjective(term, true);
   }
 
   _completeObjective(term, success) {
@@ -193,7 +229,14 @@ class Game {
     if (def) {
       if (success && def.kind === 'powerTerminal') this.anomalyLevel = Math.max(0, this.anomalyLevel - 10);
       else if (success && def.kind === 'repairTerminal') this.anomalyLevel = Math.max(0, this.anomalyLevel - 14);
-      else if (!success && def.kind === 'repairTerminal') this.anomalyLevel = Math.min(100, this.anomalyLevel + 12);
+      else if (!success && def.kind === 'repairTerminal') {
+        this.anomalyLevel = Math.min(100, this.anomalyLevel + 12);
+        // T1·P0: terminal destroyed — cost the player a heart (防软锁惩罚) per
+        // OBJECTIVE_DEFS.defendTerminal.failHeartCost. Skips if already dead.
+        if (def.failHeartCost && this.player && !this.player.dead) {
+          this.player.takeDamage(def.failHeartCost, this, term.x, term.y, 'objective:defendFailed');
+        }
+      }
     }
     this.checkRoomClear();
   }
@@ -325,6 +368,8 @@ class Game {
     // METRO-002 §2.3: killing metro anomaly sources lowers LAL
     if (e.type === 'blackoutGuard') this.anomalyLevel = Math.max(0, this.anomalyLevel - 4);
     else if (e.type === 'gateArray') this.anomalyLevel = 0;
+    // T1·P0: defend-terminal kill credit — counts toward killsRequired.
+    if (e.targetTerminal) this._registerDefendKill(e);
     if (e.boss) {
       this.stats.bossesKilled++;
       this.slowmo = 1.2;
@@ -1131,8 +1176,56 @@ class Game {
       ctx.beginPath(); ctx.arc(p.x, p.y - 8, 24 + (1 - k) * 12, -Math.PI / 2, -Math.PI / 2 + k * TAU); ctx.stroke();
     }
 
+    this._renderDefendHud(ctx);
+
     drawVignette(ctx, T);
     drawGrain(ctx, 0.045);
+  }
+
+  /* defendTerminal HUD overlay: explain the rule via kills N/required + terminal
+     hp bar + guardian count. Only while the objective is active. Color leans on
+     METRO_PALETTE (HUD_P) so it matches the terminal theme without touching art.js. */
+  _renderDefendHud(ctx) {
+    if (this.room.objective !== 'defendTerminal' || this.room.goalDone) return;
+    const term = (this.room.props || []).find(pr => pr.kind === 'repairTerminal' && pr.state === 'active');
+    if (!term) return;
+    const def = OBJECTIVE_DEFS.defendTerminal || {};
+    const guardsLive = this.enemies.filter(e => e.targetTerminal && e.targetTerminal === term).length;
+    const required = term.required || def.killsRequired || 0;
+    const kills = term.kills || 0;
+    const maxHp = term.maxHp || def.terminalHp || 1;
+    const hp = Math.max(0, term.hp | 0);
+    // palette tokens (fall back to terminal greens if HUD_P not loaded)
+    const ink = (HUD_P && HUD_P.ink) || '#d6f5e0';
+    const dim = (HUD_P && HUD_P.dim) || 'rgba(180,220,200,0.7)';
+    const accent = (HUD_P && HUD_P.accent) || '#7afad6';
+    const warn = '#e0533f';
+    const barW = 220, barH = 10;
+    const bx = VIEW_W / 2 - barW / 2, by = IN_Y0 + 22;
+    ctx.save();
+    // backdrop strip
+    ctx.fillStyle = 'rgba(8,18,16,0.55)';
+    ctx.fillRect(bx - 14, by - 22, barW + 28, barH + 36);
+    // label + counter
+    ctx.font = 'bold 14px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = dim; ctx.fillText('DEFEND TERMINAL', bx, by - 8);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = ink;
+    ctx.fillText(`${kills}/${required} kills`, bx + barW, by - 8);
+    // hp shell + fill
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(bx, by, barW, barH);
+    const hpFrac = Math.max(0, Math.min(1, hp / maxHp));
+    ctx.fillStyle = hpFrac > 0.4 ? accent : warn;
+    ctx.fillRect(bx, by, barW * hpFrac, barH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, barW - 1, barH - 1);
+    // guardian count
+    ctx.textAlign = 'center';
+    ctx.fillStyle = dim;
+    ctx.fillText(`guardians ${guardsLive}/${def.maxGuardians || 4}`, VIEW_W / 2, by + barH + 16);
+    ctx.restore();
   }
 
   renderFloorHint(ctx) {

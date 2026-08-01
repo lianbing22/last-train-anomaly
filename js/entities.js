@@ -26,9 +26,10 @@ const METRO_GATE_WEAK_INTERVAL = 4.0; // balance §5.2 / lead C3: weak window ev
 const METRO_GATE_WEAK_WINDOW = 2.0;   // balance §5.2: weak window lasts 2s
 const METRO_JAM_FACTOR = 1.0;         // DEV-002 tunes (<1 to actually slow the player)
 const METRO_JAM_DURATION = 0.0;       // DEV-002 tunes (seconds of jam on hit)
-const METRO_TERM_PULL = 0;            // DEV-002 tunes: defend-terminal steering accel (px/s^2)
-const METRO_TERM_HP = 1;              // DEV-002 tunes: terminal HP (hits to break)
-const METRO_DEFEND_DURATION = 0;      // DEV-002 tunes: defend survival window (s)
+const METRO_TERM_PULL = 38;           // T1·P0: defend-terminal steering accel (px/s^2) — pull attackers toward terminal
+const METRO_TERM_HP = 20;             // T1·P0: terminal HP (matches OBJECTIVE_DEFS.defendTerminal.terminalHp)
+const METRO_TERM_ATK_CD = 0.7;        // T1·P0: attacker contact-damage tick interval on terminal (s)
+const METRO_DEFEND_DURATION = 0;      // DEV-002 tunes: defend survival window (s, unused — completion is kill-based)
 
 /* i18n key table — gameplay owns the keys, art-ui/lead owns the文案.
    Listed here so QA/DEV-003 can grep the contract surface. */
@@ -460,7 +461,7 @@ function metroLockCorridors(e) {
 const ENEMY_DEFS = {
   /* --- 1. Gaper: relentless straight-line chaser, contact damage only --- */
   gaper: {
-    r: 20, hp: 7, contact: 2, flying: false, speed: 68, draw: drawGaper, gore: FLESH,
+    r: 20, hp: 7, contact: 2, flying: false, speed: 68, draw: drawGaper, gore: METRO_PALETTE.fault.red,
     ai(e, dt, g) {
       const p = g.player;
       const n = norm(p.x - e.x, p.y - e.y);
@@ -2248,12 +2249,13 @@ const OBJECTIVE_DEFS = {
   defendTerminal: {
     kind: 'repairTerminal',
     draw: 'drawMetroObjectiveDefendTerminal',
-    timeLimit: 0,         // unused — completion is kill-based (killsRequired)
-    terminalHp: 20,       // DEV-002 §5.3: terminal durability
-    killsRequired: 8,     // DEV-002 §5.3 A7: kill 8 attackers to complete
-    spawnInterval: 1.5,   // DEV-002 §5.3: attacker spawn interval
-    maxGuardians: 4,      // DEV-002 §5.3: concurrent attacker cap
-    failHeartCost: 1,     // DEV-002 §5.3: fail → player loses 1 heart (防软锁)
+    // T1·P0 (lead裁定): completion = kill-based (killsRequired); failure = terminalHp<=0.
+    // No timeLeft countdown — that path caused "complete on frame 1" (audit 6dd9da23).
+    terminalHp: 20,       // terminal durability; 0 → goalDone(success=false), room still unlocks
+    killsRequired: 8,     // kill 8 attackers → goalDone(success=true)
+    spawnInterval: 1.5,   // attacker spawn period (s)
+    maxGuardians: 4,      // concurrent attacker cap
+    failHeartCost: 1,     // fail → player loses 1 heart (防软锁惩罚)
     i18n: { start: 'metro.defend.start', done: 'metro.defend.done', failed: 'metro.defend.failed' },
   },
 };

@@ -410,6 +410,9 @@
         progress: term ? (term.progress || 0) : 0,
         timeLeft: term ? (term.timeLeft || 0) : 0,
         hp: term ? (term.hp || 0) : 0,
+        maxHp: term ? (term.maxHp || 0) : 0,
+        kills: term ? (term.kills || 0) : 0,
+        required: def.kind === 'repairTerminal' ? (term ? (term.required || def.killsRequired || 0) : (def.killsRequired || 0)) : 0,
       };
     },
     /** Force-complete (or fail) the current objective, unlocking the room. */

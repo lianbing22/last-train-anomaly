@@ -150,6 +150,44 @@ def main():
               f"progress {g0['progress'] if g0 else '?'}→{g1['progress'] if g1 else '?'}  "
               f"LAL {lal0}->{lal1}(exp {expected_lal})")
 
+        # --- objective 房 defendTerminal 修复规则（kills→done；不再进入即完成）---
+        page.evaluate("() => window.__game.start(20260802)")
+        page.wait_for_timeout(200)
+        lal_a = page.evaluate("() => window.__game.getAnomalyLevel()")
+        page.evaluate("() => window.__game.warpToObjective('defendTerminal')")
+        page.wait_for_timeout(300)
+        # 关键回归点：进入 defend 房间不能在第一帧完成（曾因 timeLimit=0 即 done）
+        g0d = page.evaluate("() => window.__game.getGoalState()")
+        init_ok = (g0d and g0d["kind"] == "repairTerminal"
+                   and g0d["goalDone"] is False and g0d["state"] == "active"
+                   and g0d["kills"] == 0 and g0d["required"] == 8
+                   and g0d["hp"] == g0d["maxHp"] == 20)
+        check("defendTerminal 进入未立即完成(kills=0/8, hp=20)",
+              init_ok,
+              f"goalDone={g0d['goalDone'] if g0d else '?'} kills={g0d['kills'] if g0d else '?'} "
+              f"required={g0d['required'] if g0d else '?'} hp={g0d['hp'] if g0d else '?'}")
+        # 杀 8 个攻击者 → 应 goalDone=true（_registerDefendKill 触发）
+        ksnap = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (!term) return { ok: false, reason: 'no-term' };
+            for (let i = 0; i < 10; i++) {
+                const e = g.spawnEnemy('fly', term.x + 40, term.y + 40);
+                e.targetTerminal = term;
+                g.killEnemy(e);
+            }
+            return { ok: true };
+        }""")
+        page.wait_for_timeout(200)
+        g1d = page.evaluate("() => window.__game.getGoalState()")
+        lal_b = page.evaluate("() => window.__game.getAnomalyLevel()")
+        check("defendTerminal kill-based completion(8 kills→done)",
+              ksnap and ksnap["ok"] and g1d and g1d["goalDone"] is True
+              and g1d["kills"] == 8 and g1d["state"] == "done"
+              and lal_b == max(0, lal_a - 14),
+              f"goalDone={g1d['goalDone'] if g1d else '?'} kills={g1d['kills'] if g1d else '?'} "
+              f"state={g1d['state'] if g1d else '?'} LAL {lal_a}->{lal_b}(exp {max(0, lal_a - 14)})")
+
         # --- 完整单局真实推进（bot 真实玩，无 god，验证游戏循环不卡、状态合法）---
         page.evaluate("() => window.__game.start(5555)")
         page.wait_for_timeout(200)

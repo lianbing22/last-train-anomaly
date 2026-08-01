@@ -1,14 +1,16 @@
 /* ==========================================================================
    art.js — every pixel in this game is drawn with code.
-   Style target: The Binding of Isaac's "dirty basement" look — heavy black
-   outlines, pale sickly flesh, desaturated brown stone, blood everywhere.
+   Style target (METRO): dim industrial cartoon — heavy ink outlines, cold
+   blue-grey structures, yellow-black warning accents, teal terminal glow.
+   Tokens per docs/metro-visual-design.md §1; silhouettes per §3.
    ========================================================================== */
 'use strict';
 
 const OUTLINE = '#150c07';
-const FLESH = '#f0dcbe';
-const FLESH_HI = '#fdf3e0';
-const FLESH_SH = '#c3ab8b';
+// METRO-PLAYER: 夜班处置员工装色板（取代原作皮肤色变量, 全局已无 FLESH 引用）
+const SUIT = '#4A5E6E';     // 工装主色（蓝灰，介于 structure.mid/hi）
+const SUIT_HI = '#6B8392';  // 工装高光
+const SUIT_SH = '#2E4051';  // 工装阴影
 const BLOOD = '#a3121b';
 const BLOOD_DK = '#5d0a10';
 const BLOOD_LT = '#d92c2c';
@@ -832,7 +834,7 @@ function drawDoor(ctx, dir, kind, open, theme) {
 }
 
 /* ==========================================================================
-   PLAYER — Isaac: enormous bald head, tiny body, permanent tears
+   PLAYER — 夜班处置员（鸭舌检修帽 / 护目镜 / 工装连体服 / 反光条 / 工靴）
    ========================================================================== */
 const PLAYER_ART_SCALE = 1.16;   // purely visual: keeps the hitbox honest
 function drawPlayer(ctx, p) {
@@ -840,9 +842,10 @@ function drawPlayer(ctx, p) {
   const bob = Math.sin(p.animT * 11) * (p.moving ? 2.4 : 0.9) * s;
   const squash = 1 + Math.sin(p.animT * 11) * (p.moving ? 0.045 : 0.015);
   const faceDir = p.headDir;
-  // Transcendence lifts him clear off the floor
+  // HOVER_RIG lifts the operator clear off the floor
   const lift = p.flags.float ? 14 + Math.sin(p.animT * 1.8) * 3 : 0;
   const x = p.x, y = p.y + bob - lift;
+  const P = METRO_PALETTE;
 
   ctx.save();
   if (p.invuln > 0 && Math.floor(p.invuln * 18) % 2 === 0) ctx.globalAlpha = 0.42;
@@ -851,28 +854,28 @@ function drawPlayer(ctx, p) {
   ctx.fillStyle = 'rgba(0,0,0,0.36)';
   oval(ctx, p.x, p.y + 20 * s, 17 * s, 7 * s); ctx.fill();
 
-  // flight halo of dust for Lord of the Pit
+  // GRAVITY_BOOTS hover halo of teal dust
   if (p.flags.flight) {
-    ctx.fillStyle = 'rgba(120,90,190,0.25)';
+    ctx.fillStyle = 'rgba(67,214,197,0.22)';
     oval(ctx, p.x, p.y + 16 * s, 20 * s, 8 * s); ctx.fill();
   }
 
   ctx.translate(x, y);
   ctx.scale(s, s);
 
-  // dark aura (Pentagram)
+  // ANOMALY_SIGIL: red fault aura around the operator
   if (p.flags.aura) {
     const g = ctx.createRadialGradient(0, 0, 6, 0, 0, 44);
-    g.addColorStop(0, 'rgba(90,10,110,0.4)');
-    g.addColorStop(1, 'rgba(90,10,110,0)');
+    g.addColorStop(0, 'rgba(224,74,74,0.34)');
+    g.addColorStop(1, 'rgba(224,74,74,0)');
     ctx.fillStyle = g;
     oval(ctx, 0, 0, 44, 44); ctx.fill();
   }
-  // The Mark: a raw red brand burnt into the floor around him
+  // SIGNATURE_TAG: a red tag stamped on the floor beneath the operator
   if (p.flags.mark) {
     ctx.save();
     ctx.rotate(p.animT * 0.6);
-    ctx.strokeStyle = `rgba(220,50,50,${0.35 + Math.sin(p.animT * 3) * 0.15})`;
+    ctx.strokeStyle = `rgba(224,74,74,${0.4 + Math.sin(p.animT * 3) * 0.18})`;
     ctx.lineWidth = 3; ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * TAU;
@@ -881,39 +884,68 @@ function drawPlayer(ctx, p) {
       ctx.lineTo(Math.cos(a) * 34, Math.sin(a) * 22);
       ctx.stroke();
     }
+    ctx.fillStyle = `rgba(224,74,74,${0.3 + Math.sin(p.animT * 3) * 0.12})`;
+    ctx.font = 'bold 8px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('SIG', 0, 18);
     ctx.restore();
   }
-  // Holy Mantle's bubble
+  // KINETIC_SHIELD bubble
   if (p.shieldUp) {
     const g = ctx.createRadialGradient(0, -10, 8, 0, -10, 34);
-    g.addColorStop(0, 'rgba(200,235,255,0.05)');
-    g.addColorStop(0.75, 'rgba(200,235,255,0.16)');
-    g.addColorStop(1, 'rgba(200,235,255,0.4)');
+    g.addColorStop(0, 'rgba(67,214,197,0.05)');
+    g.addColorStop(0.75, 'rgba(67,214,197,0.16)');
+    g.addColorStop(1, 'rgba(67,214,197,0.4)');
     ctx.fillStyle = g;
     oval(ctx, 0, -10, 32, 34); ctx.fill();
-    ctx.strokeStyle = `rgba(230,245,255,${0.5 + Math.sin(p.animT * 3) * 0.2})`;
+    ctx.strokeStyle = `rgba(67,214,197,${0.5 + Math.sin(p.animT * 3) * 0.2})`;
     ctx.lineWidth = 2;
     oval(ctx, 0, -10, 32, 34); ctx.stroke();
   }
 
-  // ---- legs ----
+  // ---- legs ---- work pants + reflective ankle band + steel-toe boots
   const step = Math.sin(p.animT * 13) * (p.moving ? 5 : 0);
   for (const sd of [-1, 1]) {
     ctx.save();
     ctx.translate(sd * 6, 14);
     ctx.rotate(sd * step * 0.03);
-    oval(ctx, 0, sd * step * 0.35, 4.6, 8);
-    inkFill(ctx, FLESH_SH, 2.4);
+    // trouser leg
+    ctx.beginPath(); ctx.rect(-3.4, -6, 6.8, 11);
+    inkFill(ctx, SUIT_SH, 2.2, P.ink.strong);
+    // hi-vis reflective ankle band
+    ctx.fillStyle = P.warning.yellow;
+    ctx.fillRect(-3.4, 1.5, 6.8, 2);
+    // steel-toe boot
+    ctx.beginPath(); ctx.rect(-4.2, 4, 8.4, 5);
+    inkFill(ctx, P.ink.strong, 1.8, P.ink.strong);
+    // toe cap highlight
+    ctx.fillStyle = P.structure.hi;
+    ctx.fillRect(-4.2, 4, 8.4, 1.4);
     ctx.restore();
   }
 
-  // ---- torso ----
-  oval(ctx, 0, 8, 10, 9 * squash);
-  inkFill(ctx, FLESH, 2.6);
-  ctx.fillStyle = 'rgba(0,0,0,0.14)';
-  oval(ctx, 0, 12, 8, 4); ctx.fill();
+  // ---- torso ---- work suit + V reflective stripes + tool belt
+  ctx.beginPath(); ctx.rect(-9, -1, 18, 16);
+  inkFill(ctx, SUIT, 2.6, P.ink.strong);
+  // V-shaped hi-vis reflective stripes
+  ctx.strokeStyle = P.warning.yellow; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-7, 4); ctx.lineTo(0, 9); ctx.lineTo(7, 4);
+  ctx.moveTo(-7, 8); ctx.lineTo(0, 13); ctx.lineTo(7, 8);
+  ctx.stroke();
+  // tool belt
+  ctx.fillStyle = P.ink.strong;
+  ctx.fillRect(-9, 12, 18, 3);
+  // belt pouches
+  ctx.fillStyle = P.structure.mid;
+  ctx.fillRect(-7, 12.5, 3.5, 3);
+  ctx.fillRect(3.5, 12.5, 3.5, 3);
+  // pouch clasp lights
+  ctx.fillStyle = P.screen.teal;
+  ctx.fillRect(-5.8, 13.2, 1, 1.6);
+  ctx.fillRect(4.7, 13.2, 1, 1.6);
 
-  // ---- wings (Lord of the Pit) ----
+  // ---- GRAVITY_BOOTS thruster fins (flight aura visual) ----
   if (p.flags.flight) {
     const flap = Math.sin(p.animT * 20) * 0.5;
     for (const sd of [-1, 1]) {
@@ -925,93 +957,123 @@ function drawPlayer(ctx, p) {
       ctx.quadraticCurveTo(sd * 16, -14, sd * 24, 2);
       ctx.quadraticCurveTo(sd * 14, 4, sd * 16, 12);
       ctx.quadraticCurveTo(sd * 8, 6, 0, 0);
-      inkFill(ctx, '#3b2a4a', 2.2);
+      inkFill(ctx, P.screen.tealDark, 2.2, P.ink.strong);
+      // teal exhaust glow
+      ctx.fillStyle = `rgba(67,214,197,${0.5 + Math.abs(flap) * 0.3})`;
+      ctx.beginPath();
+      ctx.ellipse(sd * 14, 14, 4, 6, 0, 0, TAU); ctx.fill();
       ctx.restore();
     }
   }
 
-  // ---- head ---- (the big one)
+  // ---- head ---- neck + jaw base + hard hat + crown highlight
   const hy = -12;
-  // ears go behind the skull
-  for (const sd of [-1, 1]) {
-    oval(ctx, sd * 18.5, hy + 3, 4, 5.6);
-    inkFill(ctx, FLESH_SH, 2.4);
-  }
-  oval(ctx, 0, hy, 20, 19 / squash);
-  inkFill(ctx, FLESH, 3.4);
-  sheen(ctx, 0, hy, 20, 19, 0.42);
-  // Magic Mushroom spots
+  // neck (short, shadowed)
+  ctx.fillStyle = SUIT_SH;
+  ctx.fillRect(-4, hy + 9, 8, 5);
+  // jaw / lower-face base (covered by respirator from front)
+  ctx.beginPath(); ctx.ellipse(0, hy + 2, 13, 12 / squash, 0, 0, TAU);
+  inkFill(ctx, SUIT_HI, 2.6, P.ink.strong);
+  // hard hat brim (yellow flat ellipse)
+  ctx.beginPath(); ctx.ellipse(0, hy - 4, 16, 3.2, 0, 0, TAU);
+  inkFill(ctx, P.warning.yellow, 2.4, P.ink.strong);
+  // hard hat crown (above the brim)
+  ctx.beginPath(); ctx.ellipse(0, hy - 4, 13, 10 / squash, 0, Math.PI, TAU);
+  inkFill(ctx, P.warning.yellow, 2.4, P.ink.strong);
+  // crown ridge highlight
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, hy - 5, 9, 6, 0, Math.PI + 0.3, TAU - 0.3); ctx.stroke();
+  // TOXIN_TAGS: hazard pips on hard hat (spots flag visual)
   if (p.flags.spots) {
-    ctx.fillStyle = 'rgba(190,40,50,0.75)';
-    for (const o of [[-9, -6, 4], [7, -8, 3.4], [11, 2, 3], [-5, 4, 2.6]]) {
-      oval(ctx, o[0], hy + o[1], o[2], o[2] * 0.85); ctx.fill();
+    ctx.fillStyle = P.fault.red;
+    for (const o of [[-7, -8, 2], [5, -9, 1.8], [8, -4, 1.6], [-4, -5, 1.5]]) {
+      ctx.beginPath(); ctx.arc(o[0], hy + o[1], o[2], 0, TAU); ctx.fill();
     }
   }
 
   if (faceDir === 'up') {
-    // Back of the head: shaded dome, nape crease, no face.
-    const g = ctx.createRadialGradient(0, hy - 8, 3, 0, hy + 4, 22);
-    g.addColorStop(0, 'rgba(255,255,255,0.22)');
+    // Back view: hat rear emblem + chin strap + backpack antenna, no face.
+    const g = ctx.createRadialGradient(0, hy - 6, 3, 0, hy + 4, 18);
+    g.addColorStop(0, 'rgba(255,255,255,0.26)');
     g.addColorStop(0.6, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.3)');
+    g.addColorStop(1, 'rgba(0,0,0,0.32)');
     ctx.fillStyle = g;
-    oval(ctx, 0, hy, 20, 19); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(0, hy + 3, 12, Math.PI * 0.22, Math.PI * 0.78); ctx.stroke();
-    // two little scalp wisps so it isn't a featureless egg
-    ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2;
-    for (const sd of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(sd * 5, hy - 16);
-      ctx.quadraticCurveTo(sd * 9, hy - 20, sd * 4, hy - 22);
-      ctx.stroke();
-    }
+    ctx.beginPath(); ctx.ellipse(0, hy - 4, 13, 10, 0, 0, TAU); ctx.fill();
+    // hat rear emblem (warning disk with sigil)
+    ctx.fillStyle = P.ink.strong;
+    ctx.beginPath(); ctx.arc(0, hy - 5, 3.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = P.warning.black;
+    ctx.font = 'bold 6px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('A', 0, hy - 5);
+    // chin strap (rear arc)
+    ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-10, hy - 2); ctx.quadraticCurveTo(0, hy + 8, 10, hy - 2);
+    ctx.stroke();
+    // backpack antenna (so it isn't a featureless shell)
+    ctx.strokeStyle = P.structure.hi; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(8, hy - 8); ctx.lineTo(12, hy - 16); ctx.stroke();
+    ctx.fillStyle = P.screen.teal;
+    ctx.beginPath(); ctx.arc(12, hy - 16, 1.4, 0, TAU); ctx.fill();
   } else {
     const ex = faceDir === 'left' ? -4 : faceDir === 'right' ? 4 : 0;
-    const ey = faceDir === 'down' ? 3 : 0;
-    const eyeCol = p.flags.brimstone ? '#5d0a10' : OUTLINE;
-    // eyes: tall dark almonds, the signature "sad" look
+    // industrial goggles (teal glass; fault red when brimstone-armed)
+    const goggleGlass = p.flags.brimstone ? P.fault.red : P.screen.teal;
     for (const sd of [-1, 1]) {
       ctx.save();
-      ctx.translate(sd * 7 + ex * 0.55, hy - 1 + ey);
-      // socket shadow makes the eyes look sunken, not stuck on
-      ctx.fillStyle = 'rgba(120,95,70,0.35)';
-      oval(ctx, 0, 0.5, 5.4, 7); ctx.fill();
-      oval(ctx, 0, 0, 4, 5.9);
-      inkFill(ctx, eyeCol, 0);
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      oval(ctx, -1.2 + ex * 0.2, -2, 1.4, 1.9); ctx.fill();
+      ctx.translate(sd * 5.5 + ex * 0.5, hy - 1);
+      // goggle frame
+      ctx.beginPath(); ctx.ellipse(0, 0, 5, 4.4, 0, 0, TAU);
+      inkFill(ctx, P.ink.strong, 1.6, P.ink.strong);
+      // lens
+      ctx.fillStyle = goggleGlass;
+      ctx.beginPath(); ctx.ellipse(0, 0, 3.6, 3, 0, 0, TAU); ctx.fill();
+      // lens highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.ellipse(-1, -1, 1.3, 1, 0, 0, TAU); ctx.fill();
       ctx.restore();
     }
-    // brow shadow — makes him look miserable rather than cute
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(-10 + ex * 0.4, hy - 7); ctx.quadraticCurveTo(0 + ex * 0.4, hy - 9.5, 10 + ex * 0.4, hy - 7);
-    ctx.stroke();
-    // frown
-    ctx.strokeStyle = OUTLINE; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0 + ex * 0.5, hy + 12 + ey, 4.5, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    // permanent tear streaks
-    ctx.fillStyle = 'rgba(150,200,235,0.75)';
-    for (const sd of [-1, 1]) {
-      const tl = 4 + Math.sin(p.animT * 4 + sd) * 2.5;
-      oval(ctx, sd * 6.6 + ex * 0.55, hy + 5 + tl * 0.5, 1.7, tl * 0.6);
-      ctx.fill();
+    // goggle bridge strap
+    ctx.strokeStyle = P.ink.strong; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-1 + ex * 0.5, hy - 1); ctx.lineTo(1 + ex * 0.5, hy - 1); ctx.stroke();
+    // respirator mask (lower face)
+    ctx.beginPath(); ctx.rect(-7 + ex * 0.3, hy + 4, 14, 8);
+    inkFill(ctx, P.ink.strong, 1.8, P.ink.strong);
+    // filter cartridge (center, glowing)
+    ctx.fillStyle = P.structure.mid;
+    ctx.beginPath(); ctx.arc(ex * 0.3, hy + 8, 2.4, 0, TAU); ctx.fill();
+    ctx.fillStyle = goggleGlass;
+    ctx.beginPath(); ctx.arc(ex * 0.3, hy + 8, 1.2, 0, TAU); ctx.fill();
+    // FLASHLIGHT cone — lateral facing only
+    if (faceDir === 'left' || faceDir === 'right') {
+      const fx = faceDir === 'right' ? 1 : -1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.32 + Math.sin(p.animT * 6) * 0.06;
+      const fg = ctx.createRadialGradient(fx * 26, hy + 2, 2, fx * 26, hy + 2, 22);
+      fg.addColorStop(0, 'rgba(255,235,180,0.5)');
+      fg.addColorStop(1, 'rgba(255,235,180,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(fx * 8, hy);
+      ctx.lineTo(fx * 44, hy - 14);
+      ctx.lineTo(fx * 44, hy + 14);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
   }
 
-  // ---- halo ----
+  // ---- RESONANCE_RING: teal scan halo (halo flag visual) ----
   if (p.flags.halo) {
-    ctx.strokeStyle = '#ffe98a'; ctx.lineWidth = 3.4;
-    ctx.shadowColor = '#ffe98a'; ctx.shadowBlur = 10;
+    ctx.strokeStyle = P.screen.teal; ctx.lineWidth = 3.4;
+    ctx.shadowColor = P.screen.teal; ctx.shadowBlur = 10;
     ctx.beginPath(); ctx.ellipse(0, hy - 23, 13, 4.5, 0, 0, TAU); ctx.stroke();
     ctx.shadowBlur = 0;
   }
   ctx.restore();
 
-  // ---- orbital familiar (Cube of Meat) ----
+  // ---- ORBITAL_DRONE: escort drone with sweeping rotor (orbital familiar) ----
   if (p.flags.orbital) {
     for (let i = 0; i < p.flags.orbital; i++) {
       const a = p.orbitA + (i / p.flags.orbital) * TAU;
@@ -1019,17 +1081,23 @@ function drawPlayer(ctx, p) {
       ctx.save();
       ctx.translate(ox, oy);
       ctx.rotate(a * 2);
-      ctx.beginPath(); ctx.rect(-9, -9, 18, 18);
-      inkFill(ctx, '#b8443e', 3);
-      ctx.fillStyle = '#d9615a';
-      ctx.fillRect(-6, -6, 7, 7);
-      ctx.fillStyle = 'rgba(0,0,0,0.25)';
-      ctx.fillRect(-2, 2, 8, 5);
+      // drone chassis (square with cut corners)
+      ctx.beginPath();
+      ctx.moveTo(-8, -3); ctx.lineTo(-3, -8); ctx.lineTo(8, -3);
+      ctx.lineTo(3, 8); ctx.lineTo(-8, 3); ctx.closePath();
+      inkFill(ctx, P.structure.mid, 2, P.ink.strong);
+      // status light
+      ctx.fillStyle = P.screen.teal;
+      ctx.beginPath(); ctx.arc(0, 0, 2, 0, TAU); ctx.fill();
+      // rotor sweep
+      const rs = Math.sin(p.animT * 18 + i) * 0.8;
+      ctx.strokeStyle = `rgba(67,214,197,${0.4 + Math.abs(rs) * 0.4})`; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(0, -9, 7, 1.6, rs * 0.5, 0, TAU); ctx.stroke();
       ctx.restore();
     }
   }
 
-  // Hit feedback: a red rim that hugs the silhouette, never a blob on top of it.
+  // Hit feedback: a red fault rim that hugs the new silhouette.
   if (p.hitFlash > 0) {
     const a = Math.min(1, p.hitFlash * 4.5);
     ctx.save();
@@ -1038,12 +1106,12 @@ function drawPlayer(ctx, p) {
     ctx.strokeStyle = `rgba(255,70,70,${a})`;
     ctx.lineWidth = 4;
     ctx.shadowColor = '#ff3333'; ctx.shadowBlur = 14 * a;
-    oval(ctx, 0, -12, 21, 20); ctx.stroke();
-    oval(ctx, 0, 8, 11, 10); ctx.stroke();
+    oval(ctx, 0, -8, 17, 15); ctx.stroke();   // head + hat
+    oval(ctx, 0, 8, 12, 11); ctx.stroke();     // torso
     ctx.shadowBlur = 0;
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = `rgba(200,40,40,${a * 0.35})`;
-    oval(ctx, 0, -12, 20, 19); ctx.fill();
+    oval(ctx, 0, -8, 16, 14); ctx.fill();
     ctx.restore();
   }
   ctx.globalAlpha = 1;

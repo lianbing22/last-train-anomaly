@@ -584,9 +584,9 @@ const ITEMS = [
         ctx.quadraticCurveTo(sd * 11, -11, sd * 15, 1);
         ctx.quadraticCurveTo(sd * 8, 0, sd * 10, 9);
         ctx.quadraticCurveTo(sd * 4, 3, 0, 0); ctx.closePath();
-        inkFill(ctx, '#f2ecdc', 2.2);
+        inkFill(ctx, METRO_PALETTE.screen.tealDark, 2.2);
       }
-      oval(ctx, 0, -2, 5, 6); inkFill(ctx, FLESH, 2.2);
+      oval(ctx, 0, -2, 5, 6); inkFill(ctx, SUIT_HI, 2.2);
       ctx.strokeStyle = '#ffe98a'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(0, -10, 6, 2.6, 0, 0, TAU); ctx.stroke();
     },

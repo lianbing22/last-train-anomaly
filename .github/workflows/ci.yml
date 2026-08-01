@@ -16,7 +16,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # metro-main 是当前主干开发分支，每次 push 触发远程 CI（user 接管指令"CI 必须验证实际开发成果"）。
+    # main 保留：未来 metro-main→main 合并 PR 时验证。
+    branches: [main, metro-main]
   pull_request:
     branches: [main]
 

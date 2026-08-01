@@ -27,32 +27,32 @@
  {
   "name": "本层房间数在 5-13 之间",
   "pass": true,
-  "detail": "5 间"
+  "detail": "6 间"
  },
  {
   "name": "本层有 1 个 Boss 房",
   "pass": true,
-  "detail": "{\"start\": 1, \"normal\": 2, \"boss\": 1, \"treasure\": 1}"
+  "detail": "{\"start\": 1, \"normal\": 2, \"boss\": 1, \"treasure\": 1, \"objective\": 1}"
  },
  {
   "name": "本层有 1 个宝箱/道具房",
   "pass": true,
-  "detail": "{\"start\": 1, \"normal\": 2, \"boss\": 1, \"treasure\": 1}"
+  "detail": "{\"start\": 1, \"normal\": 2, \"boss\": 1, \"treasure\": 1, \"objective\": 1}"
  },
  {
   "name": "按 D 向右移动",
   "pass": true,
-  "detail": "450 -> 539"
+  "detail": "450 -> 544"
  },
  {
   "name": "按 W 向上移动",
   "pass": true,
-  "detail": "270 -> 192"
+  "detail": "270 -> 189"
  },
  {
   "name": "玩家被限制在房间内",
   "pass": true,
-  "detail": "(539,192)"
+  "detail": "(544,189)"
  },
  {
   "name": "按方向键生成眼泪",
@@ -72,7 +72,7 @@
  {
   "name": "起始房间至少有一扇门",
   "pass": true,
-  "detail": "['right']"
+  "detail": "['up', 'right']"
  },
  {
   "name": "成功进入一个普通战斗房",
@@ -82,7 +82,7 @@
  {
   "name": "房间内有敌人",
   "pass": true,
-  "detail": "4 个: fly,horf,pooter"
+  "detail": "4 个: fly,gaper,shadowPassenger"
  },
  {
   "name": "未清房时门是关闭的",
@@ -92,7 +92,7 @@
  {
   "name": "敌人受到伤害后掉血",
   "pass": true,
-  "detail": "6 -> 3"
+  "detail": "7 -> 4"
  },
  {
   "name": "房间敌人被清空",
@@ -117,7 +117,7 @@
  {
   "name": "用 WASD 走过门后房间发生切换",
   "pass": true,
-  "detail": "room 1 -> 2 (方向 right)"
+  "detail": "room 4 -> 5 (方向 up)"
  },
  {
   "name": "成功进入道具房",
@@ -127,17 +127,17 @@
  {
   "name": "道具房里有基座",
   "pass": true,
-  "detail": "['pedestal', 'rock', 'rock', 'rock', 'chest']"
+  "detail": "['pedestal', 'rock']"
  },
  {
   "name": "走上去自动拾取道具",
   "pass": true,
-  "detail": "SPOON BENDER"
+  "detail": "ARC WELDER"
  },
  {
   "name": "道具实际改变了属性或攻击方式",
   "pass": true,
-  "detail": "属性变化=[] 标记变化=['homing']"
+  "detail": "属性变化=['damage', 'fireRate'] 标记变化=['brimstone']"
  },
  {
   "name": "拾取道具数已统计",
@@ -147,7 +147,7 @@
  {
   "name": "同名道具可叠加 (射速 +1.2)",
   "pass": true,
-  "detail": "2.80 -> 4.00"
+  "detail": "1.54 -> 2.74"
  },
  {
   "name": "Brimstone 改变攻击方式",
@@ -167,17 +167,17 @@
  {
   "name": "Boss 已生成",
   "pass": true,
-  "detail": "monstro hp=160"
+  "detail": "gateArray hp=1200"
  },
  {
   "name": "Boss 有多段攻击状态机",
   "pass": true,
-  "detail": "hop,hopCharge,idle,slamCharge,slamDown,slamUp,vomit,vomitCharge"
+  "detail": "hop,hopCharge,idle,vomit,vomitCharge"
  },
  {
   "name": "Boss 被击杀",
   "pass": true,
-  "detail": ""
+  "detail": "killed=True boss=False dps=100%"
  },
  {
   "name": "Boss 击杀已统计",
@@ -187,7 +187,7 @@
  {
   "name": "Boss 房掉落奖励道具与活板门",
   "pass": true,
-  "detail": "['rock', 'rock', 'rock', 'rock', 'rock', 'rock', 'rock', 'pedestal', 'trapdoor']"
+  "detail": "['pedestal', 'trapdoor']"
  },
  {
   "name": "踏入活板门进入下一层",
@@ -212,7 +212,7 @@
  {
   "name": "死亡界面显示击杀数/道具数/存活时间",
   "pass": true,
-  "detail": "击 杀 数 5 拾取道具 4 存活时间 0:22 到达层数 2 / 12 探索房间 1 / 7 击败 BOSS 1"
+  "detail": "击 杀 数 1 拾取道具 8 存活时间 0:04 到达层数 2 / 10 探索房间 1 / 7 击败 BOSS 1"
  },
  {
   "name": "状态切换为 win",
@@ -242,12 +242,12 @@
  {
   "name": "拖动虚拟摇杆能让角色移动",
   "pass": true,
-  "detail": "450 -> 583"
+  "detail": "450 -> 613"
  },
  {
   "name": "按射击按钮能发射眼泪",
   "pass": true,
-  "detail": "1 颗"
+  "detail": "2 颗"
  },
  {
   "name": "射击按钮控制朝向",
@@ -257,17 +257,17 @@
  {
   "name": "600 次地牢生成全部合法",
   "pass": true,
-  "detail": "ok=600/600 房间数分布={\"5\": 27, \"6\": 71, \"7\": 78, \"8\": 53, \"9\": 67, \"10\": 75, \"11\": 54, \"12\": 44, \"13\": 131} 异常=[]"
+  "detail": "ok=600/600 房间数分布={\"5\": 33, \"6\": 83, \"7\": 96, \"8\": 55, \"9\": 92, \"10\": 82, \"11\": 66, \"12\": 65, \"13\": 28} 异常=[]"
  },
  {
-  "name": "13 个 Boss 在 600 次生成中全部出现过",
+  "name": "章节池 Boss 在 600 次生成中全部出现过",
   "pass": true,
-  "detail": "{\"duke\": 45, \"larry\": 49, \"monstroII\": 51, \"mom\": 25, \"scolex\": 51, \"hush\": 50, \"satan\": 50, \"isaacBoss\": 50, \"blueBaby\": 50, \"monstro\": 54, \"gurdy\": 49, \"momsHeart\": 24, \"chub\": 52}"
+  "detail": "pool=10 出现=10 缺=[] 分布={\"gateArray\": 180, \"monstro\": 56, \"larry\": 63, \"chub\": 59, \"gurdy\": 62, \"momsHeart\": 38, \"duke\": 62, \"monstroII\": 31, \"mom\": 27, \"scolex\": 22}"
  },
  {
   "name": "商店房只在够大的楼层出现且不重复",
   "pass": true,
-  "detail": "502/600 层带商店"
+  "detail": "484/600 层带商店"
  },
  {
   "name": "能找到带商店的楼层",
@@ -277,7 +277,7 @@
  {
   "name": "商店房里有货架",
   "pass": true,
-  "detail": "{\"x\": 270, \"y\": 270, \"price\": 10}"
+  "detail": "{\"x\": 270, \"y\": 270, \"price\": 11}"
  },
  {
   "name": "没钱时买不走东西",
@@ -327,12 +327,12 @@
  {
   "name": "Knight 正面几乎免疫",
   "pass": true,
-  "detail": "{\"hp0\": 16, \"hpFront\": 14.4, \"hpBack\": -5.6}"
+  "detail": "{\"hp0\": 17, \"hpFront\": 15.4, \"hpBack\": -4.6}"
  },
  {
   "name": "Knight 背面吃满伤害",
   "pass": true,
-  "detail": "{\"hp0\": 16, \"hpFront\": 14.4, \"hpBack\": -5.6}"
+  "detail": "{\"hp0\": 17, \"hpFront\": 15.4, \"hpBack\": -4.6}"
  },
  {
   "name": "Globin 第一次死亡会瘫成一滩",
@@ -342,7 +342,7 @@
  {
   "name": "帧率 >= 50",
   "pass": true,
-  "detail": "119 fps"
+  "detail": "54 fps"
  },
  {
   "name": "无 console 报错",

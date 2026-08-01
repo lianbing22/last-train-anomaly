@@ -1,0 +1,94 @@
+# CI-001 最小质量门禁 —— smoke + playtest
+#
+# 目的：每次 PR / 推送到 main 自动跑断言密集的 smoke.py 与 playtest.py，
+# 作为合并门禁。不含 bossfight/botrun/calibrate/gallery（预算长、负载高，本地跑）。
+#
+# 设计要点：
+# - 项目是零依赖静态站，README 约定本地用 `python3 -m http.server 5006` 起服务。
+# - 测试脚本里 URL 硬编码为 http://localhost:5006/?mute，没有 TEST_URL 环境变量机制；
+#   因此 CI 在 ubuntu runner 上用同样的 5006 端口起 http.server，runner 上该端口空闲，
+#   不会与其它进程冲突。
+# - 测试脚本内部已 headless（pw.chromium.launch(headless=True)），CI 无需额外配置。
+# - 严禁 continue-on-error / skip ci / 用无敌模式掩盖失败；本文件未使用这些手段。
+# - 失败时上传 screenshots 与 last-results.json 作为证据，但不改变 job 的失败结论。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 取消同一分支上仍在跑的旧 run，避免 PR 频繁推送时的并发浪费。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-and-playtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+
+      - name: Install Chromium browser (with OS deps)
+        run: python -m playwright install --with-deps chromium
+
+      # screenshots/ 与 test/last-results.json 未被 .gitignore，checkout 后已存在；
+      # 这里 mkdir -p 仅作防御，确保 smoke.py 写 smoke-allitems.png 时不缺目录。
+      - name: Ensure output dirs exist
+        run: mkdir -p screenshots test
+
+      - name: Start local HTTP server (port 5006)
+        run: |
+          python -m http.server 5006 --bind 127.0.0.1 &
+          echo $! > /tmp/http.pid
+          # 轮询等待 server 真正可用，避免首条请求 Connection refused
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:5006/ >/dev/null; then
+              echo "server up at http://127.0.0.1:5006/"
+              break
+            fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:5006/ >/dev/null || { echo "server failed to start"; exit 1; }
+
+      - name: Run smoke test
+        run: python test/smoke.py
+
+      - name: Run playtest
+        run: python test/playtest.py
+
+      # 失败也保留证据（截图 + 结构化结果），但不影响 job 失败结论。
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-artifacts
+          path: |
+            screenshots
+            test/last-results.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop HTTP server
+        if: always()
+        run: |
+          if [ -f /tmp/http.pid ]; then kill "$(cat /tmp/http.pid)" 2>/dev/null || true; fi

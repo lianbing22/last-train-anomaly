@@ -2511,3 +2511,73 @@ function drawGrain(ctx, alpha = 0.05) {
   }
   ctx.restore();
 }
+
+// ---------- Metro Anomaly visuals / DES-002 warm final ----------
+// Integrated by gameplay (DEV-001) on behalf of art-ui (DEV-003 #1669a33a bde9eeaa).
+// art-ui's codex worktree was read-only; this block is the verbatim code-block deliverable.
+// resolveDraw() in entities.js discovers these top-level function declarations at runtime.
+const METRO_WARM = { ink:'#24130d', coal:'#3a2117', umber:'#68412b', rust:'#9a4e32', copper:'#c87945', sand:'#e1b46a', lamp:'#ffe08a', red:'#c5483d', redDark:'#71302b', teal:'#5b9b83', tealDark:'#285c55', blue:'#557f91' };
+
+function metroNum(v, d) { return Number.isFinite(v) ? v : d; }
+function metroShadow(ctx, x, y, rx, ry, a) { ctx.save(); ctx.fillStyle = 'rgba(24,10,5,' + (a === undefined ? 0.34 : a) + ')'; oval(ctx,x,y,rx,ry); ctx.fill(); ctx.restore(); }
+function metroLine(ctx, p, color, width, dash) { ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=width||2; ctx.lineCap='round'; ctx.lineJoin='round'; if (dash) ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(p[0][0],p[0][1]); for(let i=1;i<p.length;i++) ctx.lineTo(p[i][0],p[i][1]); ctx.stroke(); ctx.restore(); }
+function metroBolt(ctx,x,y,s,color) { ctx.save(); ctx.fillStyle=color||METRO_WARM.lamp; ctx.strokeStyle=METRO_WARM.ink; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(x+s*.25,y-s); ctx.lineTo(x-s*.12,y-s*.12); ctx.lineTo(x+s*.18,y-s*.12); ctx.lineTo(x-s*.3,y+s); ctx.lineTo(x+s*.55,y-s*.22); ctx.lineTo(x+s*.18,y-s*.22); ctx.closePath(); inkFill(ctx,color||METRO_WARM.lamp,1.5); ctx.restore(); }
+function metroPanel(ctx,x,y,w,h,fill,r) { ctx.beginPath(); roundRect(ctx,x-w/2,y-h/2,w,h,r||4); inkFill(ctx,fill,2.2,METRO_WARM.ink); }
+
+function drawMetroShadowPassenger(ctx,e,t) {
+  const x=metroNum(e.x,0), y=metroNum(e.y,0), r=metroNum(e.r,18), phase=metroNum(e.animT,t||0), dir=e.dir==='left'?-1:1;
+  ctx.save(); metroShadow(ctx,x,y+r*.72,r*.72,r*.22,.46);
+  for(let i=3;i>=1;i--){ctx.globalAlpha=.08+i*.035; blob(ctx,x-dir*i*r*.38,y+Math.sin(phase*7+i)*1.5,r*(.7+i*.06),phase+i,8,.2); inkFill(ctx,i%2?METRO_WARM.redDark:METRO_WARM.blue,1.6);}
+  ctx.globalAlpha=1; ctx.translate(x,y); ctx.scale(dir,1); oval(ctx,0,-r*.62,r*.3,r*.34); inkFill(ctx,METRO_WARM.coal,2.5);
+  ctx.beginPath(); ctx.moveTo(-r*.26,-r*.3); ctx.lineTo(-r*.52,r*.55); ctx.lineTo(-r*.2,r*.72); ctx.lineTo(0,r*.02); ctx.lineTo(r*.2,r*.72); ctx.lineTo(r*.52,r*.55); ctx.lineTo(r*.26,-r*.3); ctx.closePath(); inkFill(ctx,METRO_WARM.coal,2.8);
+  metroLine(ctx,[[-r*.17,-r*.02],[0,r*.2],[r*.17,-r*.02]],METRO_WARM.redDark,2.4); metroLine(ctx,[[-r*.18,r*.08],[-r*.5,r*.5]],METRO_WARM.red,1.6,[3,3]); metroLine(ctx,[[r*.18,r*.08],[r*.5,r*.5]],METRO_WARM.red,1.6,[3,3]); ctx.restore();
+}
+
+function drawMetroRogueSweeper(ctx,e,t) {
+  const x=metroNum(e.x,0), y=metroNum(e.y,0), r=metroNum(e.r,22), phase=metroNum(e.animT,t||0);
+  ctx.save(); metroShadow(ctx,x,y+r*.72,r*1.12,r*.25,.4); ctx.translate(x,y); metroPanel(ctx,0,-r*.15,r*1.8,r*.78,METRO_WARM.rust,6);
+  ctx.fillStyle=METRO_WARM.lamp; for(let i=-2;i<=2;i++){ctx.save();ctx.translate(i*r*.3,-r*.15);ctx.rotate(-.55);ctx.fillRect(-r*.07,-r*.27,r*.14,r*.55);ctx.restore();}
+  for(const sx of [-.62,.62]){ctx.save();ctx.translate(sx*r,r*.37);ctx.rotate(phase*8*(sx<0?-1:1));oval(ctx,0,0,r*.34,r*.14);inkFill(ctx,METRO_WARM.coal,2);for(let i=0;i<6;i++){ctx.rotate(Math.PI/3);metroLine(ctx,[[0,0],[r*.28,0]],METRO_WARM.sand,1.3);}ctx.restore();} metroBolt(ctx,0,-r*.15,r*.16); ctx.restore();
+}
+
+function drawMetroSignalNoise(ctx,e,t) {
+  const x=metroNum(e.x,0), y=metroNum(e.y,0), r=metroNum(e.r,17), phase=metroNum(e.animT,t||0);
+  ctx.save(); metroShadow(ctx,x,y+r*.7,r*.72,r*.2,.28); ctx.translate(x,y); const g=ctx.createRadialGradient(-r*.2,-r*.3,2,0,0,r); g.addColorStop(0,METRO_WARM.teal); g.addColorStop(.7,METRO_WARM.tealDark); g.addColorStop(1,'rgba(40,25,18,0)'); ctx.fillStyle=g; blob(ctx,0,0,r,phase,10,.34); ctx.fill();
+  ctx.strokeStyle=METRO_WARM.teal;ctx.lineWidth=2;for(let i=0;i<4;i++){const a=phase*1.5+i*Math.PI/2;ctx.beginPath();ctx.arc(0,0,r*(.45+i*.16),a,a+.72);ctx.stroke();} metroLine(ctx,[[-r*.9,-r*.1],[-r*.45,-r*.28],[-r*.2,-r*.18]],METRO_WARM.lamp,1.6,[2,4]); metroLine(ctx,[[r*.25,r*.25],[r*.62,r*.12],[r*.95,r*.32]],METRO_WARM.lamp,1.6,[2,4]);ctx.restore();
+}
+
+function drawMetroBlackoutGuard(ctx,e,t) {
+  const x=metroNum(e.x,0), y=metroNum(e.y,0), r=metroNum(e.r,25), phase=metroNum(e.animT,t||0), weak=e.weakPointOpen||e.weakOpen||e.vulnerable;
+  ctx.save(); metroShadow(ctx,x,y+r*.82,r*.95,r*.27,.5);ctx.translate(x,y);ctx.fillStyle=METRO_WARM.coal;ctx.strokeStyle=METRO_WARM.ink;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-r*.48,r*.68);ctx.lineTo(-r*.4,-r*.52);ctx.lineTo(-r*.18,-r*.84);ctx.lineTo(r*.18,-r*.84);ctx.lineTo(r*.4,-r*.52);ctx.lineTo(r*.48,r*.68);ctx.closePath();ctx.fill();ctx.stroke();
+  metroLine(ctx,[[-r*.3,-r*.55],[-r*.3,r*.58]],METRO_WARM.rust,3);metroLine(ctx,[[r*.3,-r*.55],[r*.3,r*.58]],METRO_WARM.rust,3);metroPanel(ctx,0,-r*.1,r*.58,r*.7,METRO_WARM.redDark,3);ctx.strokeStyle=weak?METRO_WARM.lamp:METRO_WARM.red;ctx.lineWidth=weak?3.5:2;ctx.beginPath();ctx.moveTo(-r*.16,-r*.24);ctx.lineTo(r*.16,r*.24);ctx.moveTo(r*.16,-r*.24);ctx.lineTo(-r*.16,r*.24);ctx.stroke();
+  for(let i=0;i<4;i++){const a=phase*4+i*Math.PI/2;metroBolt(ctx,Math.cos(a)*r*.58,-r*.08+Math.sin(a)*r*.7,r*.1,METRO_WARM.lamp);}ctx.restore();
+}
+
+function drawMetroGateArrayBoss(ctx,e,t) {
+  const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,42),phase=metroNum(e.phase,e.stage||1),time=metroNum(e.animT,t||0),count=Math.max(4,Math.min(6,Math.round(metroNum(e.gates,4))));
+  ctx.save();metroShadow(ctx,x,y+r*.72,r*1.45,r*.3,.55);ctx.translate(x,y);for(let i=0;i<count;i++){const a=time*(phase>=3?.55:.22)+i*TAU/count,gx=Math.cos(a)*r*.86,gy=Math.sin(a)*r*.48;ctx.save();ctx.translate(gx,gy);ctx.rotate(a+Math.PI/2);metroPanel(ctx,0,0,r*.42,r*.85,phase>=2?METRO_WARM.rust:METRO_WARM.coal,4);ctx.fillStyle=METRO_WARM.lamp;ctx.fillRect(-r*.1,-r*.27,r*.2,r*.14);metroLine(ctx,[[0,-r*.1],[0,r*.3]],METRO_WARM.red,2,phase>=3?[2,2]:null);ctx.restore();}
+  const core=ctx.createRadialGradient(-r*.15,-r*.2,2,0,0,r*.5);core.addColorStop(0,METRO_WARM.lamp);core.addColorStop(.28,METRO_WARM.sand);core.addColorStop(.7,METRO_WARM.redDark);core.addColorStop(1,METRO_WARM.ink);ctx.fillStyle=core;oval(ctx,0,0,r*.48,r*.38);ctx.fill();ctx.strokeStyle=METRO_WARM.ink;ctx.lineWidth=3;ctx.stroke();for(let i=0;i<count;i++){const a=i*TAU/count+time*.18;metroLine(ctx,[[Math.cos(a)*r*.35,Math.sin(a)*r*.26],[Math.cos(a)*r*1.05,Math.sin(a)*r*.58]],METRO_WARM.redDark,2.2);}if(phase>=3)metroBolt(ctx,0,-r*.62,r*.18,METRO_WARM.lamp);ctx.restore();
+}
+
+function drawMetroItemSpareBattery(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);metroPanel(ctx,0,0,22,34,METRO_WARM.sand,4);ctx.fillStyle=METRO_WARM.ink;ctx.fillRect(-4,-20,8,4);ctx.fillStyle=METRO_WARM.red;ctx.fillRect(-7,-7,14,8);metroBolt(ctx,0,9,5);ctx.restore();}
+function drawMetroItemInsulatedGloves(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);for(const dx of[-7,7]){ctx.save();ctx.translate(dx,1);blob(ctx,0,0,8,dx,7,.18);inkFill(ctx,METRO_WARM.red,2.2);ctx.fillStyle=METRO_WARM.sand;ctx.fillRect(-3,-10,6,6);ctx.restore();}ctx.restore();}
+function drawMetroItemTacticalFlashlight(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);ctx.rotate(-.25);metroPanel(ctx,0,0,30,10,METRO_WARM.coal,3);ctx.fillStyle=METRO_WARM.lamp;ctx.beginPath();ctx.moveTo(15,-5);ctx.lineTo(25,0);ctx.lineTo(15,5);ctx.closePath();ctx.fill();ctx.fillStyle=METRO_WARM.red;ctx.fillRect(-13,-5,5,10);ctx.restore();}
+function drawMetroItemMaintenanceTablet(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);metroPanel(ctx,0,0,28,22,METRO_WARM.coal,3);ctx.fillStyle=METRO_WARM.teal;ctx.fillRect(-10,-6,20,10);metroLine(ctx,[[-7,-3],[0,-3],[7,1]],METRO_WARM.lamp,1.3);ctx.restore();}
+function drawMetroItemEmergencyBroadcaster(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);ctx.fillStyle=METRO_WARM.sand;ctx.strokeStyle=METRO_WARM.ink;ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(-11,-8);ctx.lineTo(5,-4);ctx.lineTo(5,8);ctx.lineTo(-11,5);ctx.closePath();ctx.fill();ctx.stroke();ctx.beginPath();ctx.arc(5,0,12,-.9,.9);ctx.stroke();ctx.restore();}
+function drawMetroItemReflectiveVest(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);ctx.beginPath();ctx.moveTo(-13,-12);ctx.lineTo(-4,-17);ctx.lineTo(0,-10);ctx.lineTo(4,-17);ctx.lineTo(13,-12);ctx.lineTo(10,14);ctx.lineTo(-10,14);ctx.closePath();inkFill(ctx,METRO_WARM.red,2.4);ctx.fillStyle=METRO_WARM.lamp;ctx.fillRect(-9,-2,18,4);ctx.restore();}
+function drawMetroItemInfraredThermometer(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);ctx.rotate(.4);metroPanel(ctx,0,0,12,27,METRO_WARM.coal,4);ctx.fillStyle=METRO_WARM.red;oval(ctx,0,-6,3,4);ctx.fill();ctx.fillStyle=METRO_WARM.lamp;ctx.fillRect(-3,8,6,4);ctx.restore();}
+function drawMetroItemPortableToolkit(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);metroPanel(ctx,0,2,30,17,METRO_WARM.umber,3);ctx.strokeStyle=METRO_WARM.ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-6,7,Math.PI,0);ctx.stroke();ctx.fillStyle=METRO_WARM.lamp;ctx.fillRect(-10,0,20,3);ctx.restore();}
+function drawMetroItemAccessUpgradeCard(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);metroPanel(ctx,0,0,31,20,METRO_WARM.sand,3);ctx.fillStyle=METRO_WARM.red;ctx.fillRect(-12,-5,9,10);ctx.fillStyle=METRO_WARM.ink;ctx.fillRect(1,-5,10,2);ctx.fillRect(1,0,7,2);ctx.restore();}
+function drawMetroItemPulseAmplifierModule(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);blob(ctx,0,0,13,2.1,8,.18);inkFill(ctx,METRO_WARM.tealDark,2.4);ctx.strokeStyle=METRO_WARM.lamp;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,8,0,TAU);ctx.stroke();metroBolt(ctx,0,0,5,METRO_WARM.sand);ctx.restore();}
+
+function drawMetroObjectiveRestorePower(ctx,e){const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,24);ctx.save();metroShadow(ctx,x,y+r*.8,r*.9,r*.22,.4);ctx.translate(x,y);metroPanel(ctx,0,0,r*1.25,r*1.5,METRO_WARM.umber,5);ctx.fillStyle=METRO_WARM.sand;ctx.fillRect(-r*.4,-r*.48,r*.8,r*.22);ctx.fillStyle=METRO_WARM.tealDark;ctx.fillRect(-r*.32,-r*.08,r*.64,r*.46);metroBolt(ctx,0,r*.1,r*.18,METRO_WARM.lamp);ctx.restore();}
+function drawMetroObjectiveDefendTerminal(ctx,e){const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,24);ctx.save();metroShadow(ctx,x,y+r*.78,r*.95,r*.22,.4);ctx.translate(x,y);metroPanel(ctx,0,0,r*1.55,r*.95,METRO_WARM.coal,5);ctx.fillStyle=METRO_WARM.teal;ctx.fillRect(-r*.52,-r*.25,r*1.04,r*.35);ctx.strokeStyle=METRO_WARM.lamp;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,r*.22,r*.34,0,TAU);ctx.stroke();ctx.restore();}
+
+function restorePower(ctx,e){return drawMetroObjectiveRestorePower(ctx,e);}
+function defendTerminal(ctx,e){return drawMetroObjectiveDefendTerminal(ctx,e);}
+function outageGuard(ctx,e,t){return drawMetroBlackoutGuard(ctx,e,t);}
+function powerTerminal(ctx,e){return drawMetroObjectiveRestorePower(ctx,e);}
+function repairTerminal(ctx,e){return drawMetroObjectiveDefendTerminal(ctx,e);}
+
+function drawMetroLightsOut(ctx,player,t){const f=window.__game&&window.__game.getLightsOutLevel;const level=f?Math.max(0,Math.min(1,Number(f())||0)):0;if(level<=0)return;const px=metroNum(player&&player.x,VIEW_W/2),py=metroNum(player&&player.y,VIEW_H/2),radius=80+40*(1-level),darkness=.60+level*.10;ctx.save();ctx.globalAlpha=darkness;ctx.fillStyle='#160c08';ctx.fillRect(0,0,VIEW_W,VIEW_H);ctx.globalAlpha=1;ctx.globalCompositeOperation='destination-out';const g=ctx.createRadialGradient(px,py,radius*.35,px,py,radius);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.72,'rgba(0,0,0,.82)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;oval(ctx,px,py,radius,radius*.82);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.strokeStyle='rgba(255,224,138,.72)';ctx.lineWidth=1.8;ctx.setLineDash([5,7]);oval(ctx,px,py,radius*.96,radius*.79);ctx.stroke();ctx.setLineDash([]);metroBolt(ctx,px+radius*.68,py-radius*.44,5,METRO_WARM.lamp);ctx.restore();}
+function drawMetroBlackoutPostFX(ctx,player,t){return drawMetroLightsOut(ctx,player,t);}

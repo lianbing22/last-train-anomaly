@@ -424,8 +424,7 @@ function populateFloor(plan, rng) {
       }
     }
 
-    if (room.type === 'shop') {
-      // Three stalls along the middle of the room. Prices scale with depth so
+    if (room.type === 'shop') {      // Three stalls along the middle of the room. Prices scale with depth so
       // coins keep mattering instead of piling up unspent.
       const base = 5 + Math.floor(plan.level * 0.8);
       const slots = [[3, 3], [6, 3], [9, 3]];
@@ -460,6 +459,30 @@ function populateFloor(plan, rng) {
         room.props.push({
           kind: 'chest', x: p.x, y: p.y, r: 20, solid: false,
           kindOf: rr.chance(0.25) ? 'gold' : 'wood', opened: false,
+        });
+      }
+    }
+
+    // Metro: objective rooms (restorePower / defendTerminal). The current floor
+    // generator does not emit type 'objective' yet — this branch exists so the
+    // warpToObjective() debug hook and future chapters can populate the room
+    // through the standard pipeline. The terminal prop itself is installed by
+    // game._setupObjective on enter; here we only record the objective kind and
+    // place a couple of decorative rocks so the room does not read as empty.
+    if (room.type === 'objective') {
+      room.objective = room.objectiveHint || rr.pick(['restorePower', 'defendTerminal']);
+      const def = OBJECTIVE_DEFS[room.objective];
+      for (const [cx, cy] of [[2, 1], [10, 1], [2, 5], [10, 5]]) {
+        if (rr.chance(0.5)) {
+          const p = cellCenter(cx, cy);
+          room.props.push({ kind: 'rock', x: p.x, y: p.y, r: 25, seed: rr.range(0, 6.28), solid: true, blocksTears: true });
+        }
+      }
+      if (def && !room.props.some(o => o.kind === def.kind)) {
+        room.props.push({
+          kind: def.kind, x: VIEW_W / 2, y: VIEW_H / 2 - 30, r: 24, solid: false,
+          progress: 0, timeLeft: def.timeLimit, hp: def.terminalHp, maxHp: def.terminalHp,
+          spawnCd: def.spawnInterval, state: 'active', drawRef: def.draw,
         });
       }
     }

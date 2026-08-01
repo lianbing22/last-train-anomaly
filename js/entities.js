@@ -14,6 +14,30 @@ const BASE_STATS = {
   luck: 0,
 };
 
+/* ==========================================================================
+   Metro Anomaly pack — placeholder constants (DES-003 DEV-001).
+   Numerical values are 0 / 1.0 / lead-decided only; DEV-002 (balance) tunes.
+   - gateArray: hp 180 / weak-window ×2.5 are lead decisions (6f479b62).
+   - everything else is a structural placeholder.
+   ========================================================================== */
+const METRO_GATE_HP = 180;            // lead 6f479b62: L13 static boss hp
+const METRO_GATE_WEAK_MULT = 2.5;     // lead 6f479b62: weak-spot damage multiplier
+const METRO_GATE_WEAK_INTERVAL = 4.0; // balance §5.2 / lead C3: weak window every 4s
+const METRO_GATE_WEAK_WINDOW = 2.0;   // balance §5.2: weak window lasts 2s
+const METRO_JAM_FACTOR = 1.0;         // DEV-002 tunes (<1 to actually slow the player)
+const METRO_JAM_DURATION = 0.0;       // DEV-002 tunes (seconds of jam on hit)
+const METRO_TERM_PULL = 0;            // DEV-002 tunes: defend-terminal steering accel (px/s^2)
+const METRO_TERM_HP = 1;              // DEV-002 tunes: terminal HP (hits to break)
+const METRO_DEFEND_DURATION = 0;      // DEV-002 tunes: defend survival window (s)
+
+/* i18n key table — gameplay owns the keys, art-ui/lead owns the文案.
+   Listed here so QA/DEV-003 can grep the contract surface. */
+const METRO_I18N_KEYS = [
+  'metro.power.start', 'metro.power.done',
+  'metro.defend.start', 'metro.defend.done', 'metro.defend.failed',
+  'metro.gateArray.banner',
+];
+
 /* ========================================================================== */
 class Player {
   constructor() {
@@ -47,6 +71,7 @@ class Player {
     this.moving = false;
     this.coins = 0;
     this.dead = false;
+    this.jamT = 0;          // Metro: signalNoise interference timer (DEV-002 tunes via METRO_JAM_FACTOR)
   }
 
   get visScale() { return this.flags.visScale; }
@@ -120,6 +145,7 @@ class Player {
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     this.fireCd = Math.max(0, this.fireCd - dt);
     this.orbitA += dt * 3.1;
+    this.jamT = Math.max(0, this.jamT - dt);   // Metro: signalNoise interference decay
 
     /* ---- movement: quick to start, slight slide when you let go ---- */
     this.hitStun = Math.max(0, (this.hitStun || 0) - dt);
@@ -128,8 +154,11 @@ class Player {
       this.vx *= 1 - 4 * dt;
       this.vy *= 1 - 4 * dt;
     } else {
-      const targetVx = mv.x * this.stats.speed;
-      const targetVy = mv.y * this.stats.speed;
+      // Metro: while jammed, effective top speed is scaled (METRO_JAM_FACTOR,
+      // 1.0 by default → no-op until DEV-002 tunes it below 1).
+      const jamMul = this.jamT > 0 ? METRO_JAM_FACTOR : 1;
+      const targetVx = mv.x * this.stats.speed * jamMul;
+      const targetVy = mv.y * this.stats.speed * jamMul;
       const accel = (mv.x || mv.y) ? 2600 : 2000;
       this.vx = approach(this.vx, targetVx, accel * dt);
       this.vy = approach(this.vy, targetVy, accel * dt);
@@ -360,6 +389,69 @@ function cardinalToward(e, p) {
   const dx = p.x - e.x, dy = p.y - e.y;
   if (Math.abs(dx) > Math.abs(dy)) return { x: Math.sign(dx) || 1, y: 0 };
   return { x: 0, y: Math.sign(dy) || 1 };
+}
+
+/* ==========================================================================
+   Metro Anomaly — draw-reference resolver + gate-array helpers.
+   `draw` may be a function (existing entities) OR a string naming a global
+   function implemented by art-ui (DEV-003). The string form defers resolution
+   so DEV-001 and DEV-003 can integrate in parallel without parse-time
+   ReferenceErrors. Returns null when the art side has not landed yet, which
+   the render dispatch treats as "draw nothing".
+   ========================================================================== */
+function resolveDraw(ref) {
+  if (typeof ref === 'function') return ref;
+  if (typeof ref === 'string' && typeof window[ref] === 'function') return window[ref];
+  return null;
+}
+
+/* Lay out the gate-array's flanking sub-entities for a given phase.
+   Gates are data-only state carriers (position + open/closed/locked phase);
+   the boss core's contact via e.aggro is what actually hurts the player, so
+   no separate collision body is needed in DEV-001. */
+function metroLayoutGates(e, phase) {
+  const gateObjs = [];
+  // DEV-004 §4: gate count scales 4/5/6 by phase. art-ui (drawMetroGateArrayBoss)
+  // reads e.gates as a NUMBER (clamped 4..6); the per-gate state objects live on
+  // e.gateObjs for the core AI's corridorLock bookkeeping.
+  const count = phase === 1 ? 4 : phase === 2 ? 5 : 6;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    gateObjs.push({
+      x: e.x + Math.cos(a) * 150,
+      y: e.y + Math.sin(a) * 90,
+      closed: 0,         // 0=open, 1=fully closed (data-only; art-ui draws by count)
+      locking: false,    // corridorLock blockade flag (core AI soft-lock guard)
+      expireT: 0,        // >0 means temporary blockade, counts down
+    });
+  }
+  e.gateObjs = gateObjs;
+  e.gates = count;
+}
+
+/* Per-frame gate bookkeeping: animate closure cycle and expire blockades. */
+function metroUpdateGates(e, dt) {
+  if (!e.gateObjs) return;
+  const cycle = (Math.sin(e.animT * 2.2) + 1) / 2;
+  for (const gt of e.gateObjs) {
+    gt.closed = cycle;
+    if (gt.expireT > 0) {
+      gt.expireT -= dt;
+      if (gt.expireT <= 0) { gt.locking = false; gt.expireT = 0; }
+    }
+  }
+}
+
+/* corridorLock: flag up to 2 gates as temporary blockades (防软锁硬约束:
+   at most 2 directions blocked, every other lane stays passable). */
+function metroLockCorridors(e) {
+  if (!e.gateObjs) return;
+  const open = e.gateObjs.filter(g => !g.locking);
+  // pick at most 2 — never block the whole ring
+  for (let i = 0; i < Math.min(2, open.length); i++) {
+    open[i].locking = true;
+    open[i].expireT = 2.0;   // blockade self-clears after 2s
+  }
 }
 
 /* ==========================================================================
@@ -1879,6 +1971,280 @@ const ENEMY_DEFS = {
       }
     },
   },
+
+  /* ========================================================== METRO ANOMALY
+     Added in DEV-001 (DES-003). Appended only — existing 11 grunts / 13 bosses
+     above are untouched. `draw` is a STRING reference resolved at render time
+     via resolveDraw(); the function bodies are owned by art-ui (DEV-003).
+     Numerical fields are placeholders (0) for DEV-002 (balance) to tune.
+     ======================================================================== */
+
+  /* --- METRO 1. shadowPassenger: relentless chaser, contact only (gaper family) --- */
+  shadowPassenger: {
+    r: 18, hp: 0, contact: 0, flying: false, speed: 0,
+    draw: 'drawMetroShadowPassenger', gore: '#3a3a4a',
+    init(e) { e.dir = 'right'; },   // art-ui reads e.dir==='left' to flip the sprite
+    ai(e, dt, g) {
+      const p = g.player;
+      const n = norm(p.x - e.x, p.y - e.y);
+      if (!e.awake && dist(e.x, e.y, p.x, p.y) < 260) { e.awake = true; e.spd *= 1.2; }
+      const s = e.awake ? e.spd : e.spd * 0.5;
+      e.vx = approach(e.vx, n.x * s, 380 * dt);
+      e.vy = approach(e.vy, n.y * s, 380 * dt);
+      e.fading = (Math.sin(e.animT * 4) + 1) / 2;   // art-ui reads for translucency
+      e.dir = p.x < e.x ? 'left' : 'right';          // face the player
+    },
+  },
+
+  /* --- METRO 2. rogueSweeper: tell → charge → wall-stun (hopper+chub family) --- */
+  rogueSweeper: {
+    r: 22, hp: 0, contact: 0, flying: false, speed: 0,
+    draw: 'drawMetroRogueSweeper', gore: '#6a6a72',
+    init(e) { e.state = 'idle'; e.st = 0; e.stunned = 0; e.lockDir = { x: 1, y: 0 }; },
+    ai(e, dt, g) {
+      const p = g.player;
+      if (e.stunned > 0) {
+        e.stunned -= dt;
+        e.vx *= 1 - 8 * dt; e.vy *= 1 - 8 * dt;
+        if (e.stunned <= 0) { e.state = 'idle'; e.st = 0.4; }
+        return;
+      }
+      e.st -= dt;
+      const setState = (s, t) => { e.state = s; e.st = t; };
+      if (e.state === 'idle') {
+        e.vx *= 1 - 5 * dt; e.vy *= 1 - 5 * dt;
+        if (e.st <= 0) { e.lockDir = cardinalToward(e, p); setState('tell', 0.55); }
+      } else if (e.state === 'tell') {
+        e.vx *= 1 - 10 * dt; e.vy *= 1 - 10 * dt;
+        if (e.st <= 0) {
+          e.vx = e.lockDir.x * e.spd * 3.2;
+          e.vy = e.lockDir.y * e.spd * 3.2;
+          setState('charge', 0.6);
+        }
+      } else if (e.state === 'charge') {
+        const hitWall = (e.x < IN_X0 + e.r && e.vx < 0) || (e.x > IN_X1 - e.r && e.vx > 0)
+          || (e.y < IN_Y0 + e.r && e.vy < 0) || (e.y > IN_Y1 - e.r && e.vy > 0);
+        if (hitWall) {
+          e.stunned = 0.8;
+          Shake.add(6, 0.2);
+          g.parts.burst(e.x, e.y, 8, e.def.gore, { spd: 160, size: 3.4 });
+          setState('idle', 0);
+        } else if (e.st <= 0) {
+          setState('idle', 0.5);
+        }
+      }
+    },
+  },
+
+  /* --- METRO 3. signalNoise: kites + jamming fan + ripple tell (pooter/horf family) --- */
+  signalNoise: {
+    r: 18, hp: 0, contact: 0, flying: true, speed: 0,
+    draw: 'drawMetroSignalNoise', gore: '#7a4aa0',
+    ai(e, dt, g) {
+      const p = g.player;
+      const d = dist(e.x, e.y, p.x, p.y);
+      const n = norm(p.x - e.x, p.y - e.y);
+      e.aimX = n.x; e.aimY = n.y;
+      const want = d < 180 ? -1 : d > 300 ? 1 : 0;
+      e.vx = approach(e.vx, n.x * e.spd * want, 300 * dt);
+      e.vy = approach(e.vy, n.y * e.spd * want, 300 * dt);
+      e.cd -= dt;
+      if (e.tell > 0) {
+        e.tell -= dt;
+        // ripple warning on a 10Hz tick — uses the existing particle ring
+        if (Math.floor(e.tell * 10) !== Math.floor((e.tell + dt) * 10)) {
+          g.parts.ring(e.x, e.y, 14, '#c060ff', 200, 4);
+        }
+        if (e.tell <= 0) {
+          const a0 = Math.atan2(n.y, n.x);
+          for (const off of [-0.3, 0, 0.3]) {
+            const a = a0 + off;
+            g.addEnemyTear(e.x, e.y + 6, Math.cos(a) * 240, Math.sin(a) * 240, 1, 8,
+              { color: '#c060ff', jam: true });
+          }
+          Sfx.hit();
+        }
+      } else if (e.cd <= 0 && d < 480) {
+        e.tell = 0.7; e.cd = 2.6 + Math.random() * 0.6;
+      }
+    },
+  },
+
+  /* --- METRO 4. blackoutGuard (elite): plate armor + periodic blackout + arc (knight+vis+globin) --- */
+  blackoutGuard: {
+    r: 24, hp: 0, contact: 0, flying: false, speed: 0,
+    draw: 'drawMetroBlackoutGuard', gore: '#8a3a3a',
+    init(e) { e.state = 'idle'; e.st = 0; e.cycleT = 0; e.plateDir = { x: 0, y: 1 }; e.lightsOut = 0; e.tell = 0; e.weakPointOpen = false; },
+    ai(e, dt, g) {
+      const p = g.player;
+      const n = norm(p.x - e.x, p.y - e.y);
+      e.aimX = n.x; e.aimY = n.y;
+      // faceplate turns slowly toward the player (slower than knight → exposes back)
+      const cur = Math.atan2(e.plateDir.y, e.plateDir.x);
+      const want = Math.atan2(n.y, n.x);
+      const diff = ((want - cur + Math.PI * 3) % TAU) - Math.PI;
+      const a = cur + clamp(diff, -1.4 * dt, 1.4 * dt);
+      e.plateDir = { x: Math.cos(a), y: Math.sin(a) };
+      e.vx = approach(e.vx, e.plateDir.x * e.spd, 280 * dt);
+      e.vy = approach(e.vy, e.plateDir.y * e.spd, 280 * dt);
+      // art-ui reads e.weakPointOpen to recolour the chest cross. The weak
+      // point is the back, so it is "open" whenever the player is outside the
+      // frontal soak cone (mirrors onHit's facing>0.35 threshold).
+      const facing = n.x * e.plateDir.x + n.y * e.plateDir.y;
+      e.weakPointOpen = facing <= 0.35;
+
+      e.cycleT += dt;
+      if (e.cycleT > 4.5) { e.cycleT = 0; e.lightsOut = 1.2; e.tell = 1.0; }
+      if (e.lightsOut > 0) {
+        e.lightsOut -= dt;
+        // blackout is a numeric flag only — the screen-darken visual is art-ui's
+        // job. gameplay just surfaces the level via game.lightsOutLevel (game.js).
+        if (e.lightsOut <= 0 && e.tell > 0) {
+          for (let i = 0; i < 4; i++) {
+            const la = Math.atan2(e.plateDir.y, e.plateDir.x) + i * Math.PI / 2;
+            g.addEnemyLaser(e.x, e.y, Math.cos(la), Math.sin(la),
+              { dmg: 2, w: 10, life: 0.45, len: 760 });
+          }
+          e.tell = 0;
+        }
+      }
+    },
+    onHit(e, dmg, sx, sy) {
+      // frontal arc soaks 90% (knight pattern; 0.35 = frontal cone threshold)
+      const n = norm(sx - e.x, sy - e.y);
+      const facing = n.x * (e.plateDir.x || 0) + n.y * (e.plateDir.y || 1);
+      if (facing > 0.35) {
+        Sfx.tone(900, 500, 0.06, 'square', 0.1);
+        return dmg * 0.1;
+      }
+      return dmg;
+    },
+  },
+
+  /* --- METRO BOSS: gateArray — L13 zero-transfer-station boss (isaac/mom/satan family).
+       noScale:true → hp stays at METRO_GATE_HP (180) regardless of level.
+       Three phases by hp fraction; core is only vulnerable during a timer-driven
+       weak window (every METRO_GATE_WEAK_INTERVAL, lasts METRO_GATE_WEAK_WINDOW). --- */
+  gateArray: {
+    r: 50, hp: METRO_GATE_HP, contact: 0, flying: false, speed: 0,
+    draw: 'drawMetroGateArrayBoss', gore: '#5a5a6a',
+    boss: true, name: 'GATE ARRAY', noScale: true,
+    init(e) {
+      e.state = 'idle'; e.st = 1.0; e.phase = 1;
+      e.weakT = METRO_GATE_WEAK_INTERVAL; e.weak = false; e.weakWindow = 0;
+      e.coreInvuln = true;
+      e.phaseTimer = 0; e.spin = 0; e.burst = 0;
+      metroLayoutGates(e, 1);
+    },
+    ai(e, dt, g) {
+      const p = g.player;
+      const n = norm(p.x - e.x, p.y - e.y);
+      e.aimX = n.x; e.aimY = n.y;
+      e.st -= dt;
+
+      // phase transitions by hp fraction
+      const frac = e.hp / e.maxHp;
+      const phase = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+      if (phase !== e.phase) {
+        e.phase = phase;
+        e.state = 'idle'; e.st = 0.8; e.phaseTimer = 0;
+        Sfx.roar(); Shake.add(14, 0.5);
+        g.parts.burst(e.x, e.y, 30, '#ffe9a8', { spd: 280, size: 5 });
+        metroLayoutGates(e, phase);
+      }
+      e.phaseTimer += dt;
+
+      // timer-driven weak window (防死锁: 必开, 不依赖玩家行为)
+      e.weakT -= dt;
+      if (e.weakT <= 0 && !e.weak) {
+        e.weak = true; e.weakWindow = METRO_GATE_WEAK_WINDOW;
+        e.coreInvuln = false; e.aggro = false;
+        e.weakT = METRO_GATE_WEAK_INTERVAL;
+      }
+      if (e.weak) {
+        e.weakWindow -= dt;
+        if (e.weakWindow <= 0) { e.weak = false; e.coreInvuln = true; }
+      }
+      // 90s phase-level fallback: if stuck, force a longer weak window
+      if (e.phaseTimer > 90 && !e.weak) {
+        e.weak = true; e.weakWindow = 4.0; e.coreInvuln = false;
+      }
+
+      const setState = (s, t) => { e.state = s; e.st = t; };
+      // contact only hurts during gateCrush (the gates are closing on you)
+      e.aggro = e.aggro || (e.state === 'gateCrush' && !e.weak);
+
+      if (e.state === 'idle') {
+        e.vx *= 1 - 6 * dt; e.vy *= 1 - 6 * dt;
+        if (e.st <= 0) {
+          e.burst = 0; e.spin = Math.random() * TAU;
+          setState(phase === 1 ? 'gateCrush' : phase === 2 ? 'ticketBarrage' : 'corridorLock', 2.0);
+        }
+      } else if (e.state === 'gateCrush') {
+        // gates are animating closed (art-ui draws count panels from numeric
+        // e.gates; per-gate .closed on e.gateObjs is data-only); core
+        // throws an occasional ring so the fight isn't passive.
+        e.burst -= dt;
+        if (e.burst <= 0) {
+          e.burst = 0.5;
+          fireRing(g, e, 8, 200, 1, 8, e.spin, 30);
+          e.spin += 0.3; Sfx.hit();
+        }
+        if (e.st <= 0) setState('idle', 1.0);
+      } else if (e.state === 'ticketBarrage') {
+        e.burst -= dt;
+        if (e.burst <= 0) {
+          e.burst = 0.4;
+          fireFan(g, e, 3, 0.25, 230, 1, 8);
+          fireRing(g, e, 10, 215, 1, 8, e.spin, 30);
+          e.spin += 0.31; Sfx.hit();
+        }
+        if (e.st <= 0) setState('idle', 0.9);
+      } else if (e.state === 'corridorLock') {
+        e.burst -= dt;
+        if (e.burst <= 0) {
+          e.burst = 0.5;
+          fireRing(g, e, 12, 220, 1, 8, e.spin, 30);
+          e.spin += 0.29; Sfx.hit();
+          metroLockCorridors(e);   // mark ≤2 gates as temp blockades (防软锁)
+        }
+        if (e.st <= 0) setState('idle', 1.0);
+      }
+
+      metroUpdateGates(e, dt);
+    },
+    onHit(e, dmg) {
+      if (e.coreInvuln) return 0;          // invulnerable outside weak window
+      return dmg * METRO_GATE_WEAK_MULT;   // lead 6f479b62: ×2.5 during weak window
+    },
+  },
+};
+
+/* ==========================================================================
+   OBJECTIVE_DEFS — Metro Anomaly objective rooms (restorePower / defendTerminal).
+   `draw` is a string reference resolved at render time; the terminal bodies
+   are drawn by art-ui (DEV-003). Numerical thresholds are placeholders (0)
+   for DEV-002 (balance) to tune. The kinds double as room.props `kind` values
+   that gameplay's update loop interacts with.
+   ========================================================================== */
+const OBJECTIVE_DEFS = {
+  restorePower: {
+    kind: 'powerTerminal',
+    draw: 'drawMetroObjectiveRestorePower',
+    required: 0,          // seconds of contact to charge (DEV-002)
+    spawnInterval: 0,     // guardian spawn interval during charge (DEV-002)
+    maxGuardians: 0,      // concurrent guardian cap during charge (DEV-002)
+    i18n: { start: 'metro.power.start', done: 'metro.power.done' },
+  },
+  defendTerminal: {
+    kind: 'repairTerminal',
+    draw: 'drawMetroObjectiveDefendTerminal',
+    timeLimit: 0,         // seconds the terminal must survive (DEV-002)
+    terminalHp: 0,        // terminal durability (DEV-002)
+    spawnInterval: 0,     // attacker spawn interval (DEV-002)
+    maxGuardians: 0,      // concurrent attacker cap (DEV-002)
+    i18n: { start: 'metro.defend.start', done: 'metro.defend.done', failed: 'metro.defend.failed' },
+  },
 };
 
 function spawnEnemyObj(type, x, y, level) {
@@ -1888,7 +2254,9 @@ function spawnEnemyObj(type, x, y, level) {
   // the Basement and the Chest, so health has to compound too; linear scaling
   // left the late bosses dying in five seconds. The exponents below were
   // fitted to that measured DPS curve (see test/calibrate.py), not guessed.
-  const scale = def.boss ? Math.pow(1.28, level - 1) : Math.pow(1.24, level - 1);
+  // Metro: def.noScale bypasses level scaling entirely (gateArray is an L13
+  // single-floor boss whose hp is fixed by lead decision, see 6f479b62).
+  const scale = def.noScale ? 1 : (def.boss ? Math.pow(1.28, level - 1) : Math.pow(1.24, level - 1));
   const e = {
     type, def, x, y, vx: 0, vy: 0,
     r: def.r,

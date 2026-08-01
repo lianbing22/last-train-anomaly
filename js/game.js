@@ -30,6 +30,7 @@ class Game {
     this.pendingItemPickup = null;
     this.paused = false;
     this.debugGod = false;
+    this.lightsOutLevel = 0;   // Metro: 0..1 blackout intensity, art-ui reads for screen-darken
   }
 
   /* ------------------------------------------------------------- run setup */
@@ -92,6 +93,10 @@ class Game {
         Sfx.roar();
         Shake.add(10, 0.5);
       }
+      // Metro: objective rooms (restorePower / defendTerminal) get their
+      // terminal prop + initial state. populateFloor normally places the
+      // prop already; warpToObjective creates it on demand via this path.
+      if (room.objective) this._setupObjective(room);
     }
     if (room.type !== 'boss') this.boss = null;
     if (room.cleared && room.type === 'boss') this.boss = null;
@@ -103,6 +108,81 @@ class Game {
     for (const r of this.plan.rooms) {
       for (const d of DIRS) if (r.doors[d]) r.doors[d].open = r.cleared;
     }
+  }
+
+  /* Metro: install/restore the objective terminal prop + state on a room that
+     has room.objective set. Idempotent — safe to call on re-enter. */
+  _setupObjective(room) {
+    const def = OBJECTIVE_DEFS[room.objective];
+    if (!def) return;
+    const has = room.props.some(o => o.kind === def.kind);
+    if (!has) {
+      room.props.push({
+        kind: def.kind, x: VIEW_W / 2, y: VIEW_H / 2 - 30, r: 24, solid: false,
+        progress: 0, timeLeft: def.timeLimit, hp: def.terminalHp, maxHp: def.terminalHp,
+        spawnCd: def.spawnInterval, state: 'active', drawRef: def.draw,
+      });
+    }
+    room.goalDone = room.goalDone || false;
+    if (!room.bannerShown) {
+      room.bannerShown = true;
+      this.banner = { label: def.kind === 'powerTerminal' ? 'RESTORE POWER' : 'DEFEND TERMINAL', sub: 'OBJECTIVE', t: 2.2 };
+    }
+  }
+
+  /* Metro: per-frame objective room tick.
+     - restorePower: terminal.progress fills while the player stands near it
+       and no enemies are present; fills to 1 → goalDone.
+     - defendTerminal: terminal.timeLeft drains; if it hits 0 with the terminal
+       still active the goal is done (success). If terminal.hp hits 0 first the
+       goal is failed (still marks goalDone so the room unlocks — design doc §6
+       treats a failed defend as a non-blocking outcome for floor progression).
+     Defender waves are spawned from terminal.spawnCd; attackers get
+     e.targetTerminal set so the AI steering hook routes them in. */
+  _updateObjective(dt) {
+    const r = this.room;
+    const def = OBJECTIVE_DEFS[r.objective];
+    if (!def || r.goalDone) return;
+    const term = r.props.find(o => o.kind === def.kind);
+    if (!term || term.state !== 'active') return;
+
+    const p = this.player;
+    const dpx = p.x - term.x, dpy = p.y - term.y;
+    const near = (dpx * dpx + dpy * dpy) < (term.r + 60) * (term.r + 60);
+
+    if (def.kind === 'powerTerminal') {
+      if (near && this.enemies.length === 0) term.progress = Math.min(1, (term.progress || 0) + dt / Math.max(0.0001, def.required));
+      if (term.progress >= 1) this._completeObjective(term, true);
+    } else if (def.kind === 'repairTerminal') {
+      term.timeLeft = Math.max(0, (term.timeLeft || 0) - dt);
+      // spawn defender waves
+      term.spawnCd = (term.spawnCd || 0) - dt;
+      if (term.spawnCd <= 0 && this.enemies.length < def.maxGuardians) {
+        term.spawnCd = def.spawnInterval;
+        const g = this._pickObjectiveGuardian();
+        if (g) {
+          const e = this.spawnEnemy(g, term.x + (Math.random() - 0.5) * 200, term.y - 180);
+          e.targetTerminal = term;
+        }
+      }
+      if (term.hp <= 0) this._completeObjective(term, false);
+      else if (term.timeLeft <= 0) this._completeObjective(term, true);
+    }
+  }
+
+  _completeObjective(term, success) {
+    term.state = success ? 'done' : 'failed';
+    this.room.goalDone = true;
+    this.checkRoomClear();
+  }
+
+  /* Pick a non-boss enemy type for defend-terminal waves. Avoids the boss
+     roster (excluded list mirrors test/smoke.py) so we never spawn a multi-hp
+     raid boss as filler. */
+  _pickObjectiveGuardian() {
+    const banned = new Set(['monstro','duke','larry','chub','gurdy','monstroII','mom','scolex','momsHeart','hush','satan','isaacBoss','blueBaby','gateArray']);
+    const pool = Object.keys(ENEMY_DEFS).filter(k => !banned.has(k) && !ENEMY_DEFS[k].boss);
+    return pool[Math.floor(Math.random() * pool.length)] || 'fly';
   }
 
   /* ------------------------------------------------------------ transitions */
@@ -153,6 +233,7 @@ class Game {
       color: o.color || (o.homing ? '#c05de0' : '#d43a3a'),
       colorHi: o.colorHi || (o.homing ? '#f0c0ff' : '#ffb0b0'),
       homing: o.homing || 0, curve: o.curve || 0, t: 0,
+      jam: o.jam || false,     // Metro: signalNoise interference (slows player on hit)
     });
   }
 
@@ -377,6 +458,13 @@ class Game {
       e.slowT = Math.max(0, (e.slowT || 0) - dt);
 
       e.def.ai(e, dt, this);
+      // Metro: defend-terminal attackers get a gentle steer toward the terminal
+      // (existing AI still runs against the player; this just biases routing).
+      if (e.targetTerminal && e.targetTerminal.state === 'active') {
+        const tn = norm(e.targetTerminal.x - e.x, e.targetTerminal.y - e.y);
+        e.vx += tn.x * METRO_TERM_PULL * dt;
+        e.vy += tn.y * METRO_TERM_PULL * dt;
+      }
       const slowK = e.slowT > 0 ? 0.45 : 1;
       e.x += e.vx * dt * slowK;
       e.y += e.vy * dt * slowK;
@@ -412,6 +500,14 @@ class Game {
     /* ---- pickups & interactables ---- */
     this.updatePickups();
 
+    /* ---- Metro: objective room tick + blackout intensity ---- */
+    if (this.room.objective && !this.room.cleared) this._updateObjective(dt);
+    let lights = 0;
+    for (const e of this.enemies) {
+      if (!e.dead && e.lightsOut) lights = Math.max(lights, e.lightsOut);
+    }
+    this.lightsOutLevel = lights;
+
     this.parts.update(dtRaw);
     Shake.update(dtRaw);
     for (let i = this.toasts.length - 1; i >= 0; i--) {
@@ -430,10 +526,17 @@ class Game {
   }
 
   checkRoomClear() {
-    const before = this.enemies.length;
-    if (!before) return;
     this.enemies = this.enemies.filter(e => !e.dead);
-    if (this.enemies.length === 0 && !this.room.cleared) this.onRoomCleared();
+    if (this.room.cleared) return;
+    if (this.isRoomCleared()) this.onRoomCleared();
+  }
+
+  /* Metro: objective rooms clear on goal completion, not on empty enemies.
+     Default branch preserves the original "all enemies dead" semantics. */
+  isRoomCleared() {
+    const r = this.room;
+    if (r.objective) return !!r.goalDone;
+    return this.enemies.length === 0;
   }
 
   /* ---------------------------------------------------------- collisions */
@@ -704,6 +807,8 @@ class Game {
         if (o.blocksTears && dist2(t.x, t.y, o.x, o.y) < (o.r * 0.8 + t.r) ** 2) { dead = true; break; }
       }
       if (!dead && dist2(t.x, t.y, p.x, p.y) < (p.r * 0.88 + t.r) ** 2) {
+        // Metro: signalNoise jam tears add a movement-interference timer on hit.
+        if (t.jam) p.jamT = Math.max(p.jamT, METRO_JAM_DURATION);
         if (p.takeDamage(t.dmg, this, t.x, t.y, 'tear')) this.stats.damageTaken += t.dmg;
         dead = true;
       }
@@ -909,6 +1014,13 @@ class Game {
         else if (o.kind === 'shopItem') drawShopItem(ctx, o, this.time, o.itemId ? ITEM_BY_ID[o.itemId] : null, this.player.coins);
         else if (o.kind === 'chest') drawChest(ctx, o, this.time);
         else if (o.kind === 'trapdoor') drawTrapdoor(ctx, o, this.time);
+        else if (o.kind === 'powerTerminal' || o.kind === 'repairTerminal') {
+          // Metro objective terminal — DEV-003 (art-ui) owns the renderer.
+          // drawRef comes from OBJECTIVE_DEFS.draw (set by populateFloor /
+          // _setupObjective); fall back to the canonical art-ui names.
+          const fn = resolveDraw(o.drawRef || (o.kind === 'powerTerminal' ? 'drawMetroObjectiveRestorePower' : 'drawMetroObjectiveDefendTerminal'));
+          if (fn) fn(ctx, o, this.time);
+        }
       } });
     }
     for (const k of room.pickups) {
@@ -937,13 +1049,15 @@ class Game {
           ctx.translate(e.x, e.y + (1 - k) * 14);
           ctx.scale(0.6 + k * 0.4, 0.6 + k * 0.4);
           ctx.translate(-e.x, -e.y);
-          e.def.draw(ctx, e);
+          const drawFn = resolveDraw(e.def.draw);
+          if (drawFn) drawFn(ctx, e);
           ctx.restore();
           ctx.strokeStyle = `rgba(255,220,180,${(1 - k) * 0.5})`;
           ctx.lineWidth = 2.5;
           ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1 + (1 - k) * 0.9), 0, TAU); ctx.stroke();
         } else {
-          enemyFlash(ctx, e, () => e.def.draw(ctx, e));
+          const drawFn = resolveDraw(e.def.draw);
+          if (drawFn) enemyFlash(ctx, e, () => drawFn(ctx, e));
         }
       } });
     }

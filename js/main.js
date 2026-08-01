@@ -367,6 +367,84 @@
     doorDirs() { return DIRS.filter(d => game.room.doors[d]); },
     openDoorDirs() { return DIRS.filter(d => game.room.doors[d] && game.room.doors[d].open); },
     goDoor(dir) { return game.goThrough(dir); },
+
+    /* ===== Metro Anomaly debug surface (DEV-001) — append-only ===== */
+    /** Drop into an objective room on the current floor. Creates one if the
+        floor plan does not have one (mirrors warpToBoss's force path). */
+    warpToObjective(kind) {
+      const key = kind || 'restorePower';
+      if (!OBJECTIVE_DEFS[key]) return false;
+      let r = game.plan.rooms.find(rr => rr.type === 'objective' && rr.objective === key);
+      if (!r) {
+        r = game.plan.rooms.find(rr => rr.type === 'objective')
+          || game.plan.rooms.find(rr => rr.type === 'normal');
+        if (!r) return false;
+        // strip prior objective-kind props + decorative rocks/poops so the new
+        // objective reads cleanly; enterRoom → _setupObjective re-adds the terminal.
+        const objKinds = Object.values(OBJECTIVE_DEFS).map(d => d.kind);
+        r.props = (r.props || []).filter(o => !objKinds.includes(o.kind) && o.kind !== 'rock' && o.kind !== 'poop');
+        r.type = 'objective';
+        r.objective = key;
+        r.objectiveHint = key;
+        r.cleared = false;
+        r.goalDone = false;
+        r.bannerShown = false;
+      }
+      for (const rr of game.plan.rooms) rr.visited = true;
+      game.player.x = VIEW_W / 2; game.player.y = VIEW_H - 110;
+      game.enterRoom(r, null);
+      game.state = STATE.PLAY;
+      return { objective: r.objective, goalDone: !!r.goalDone };
+    },
+    /** Snapshot of the current room's objective state. null if not an objective room. */
+    getGoalState() {
+      const r = game.room;
+      if (!r.objective) return null;
+      const def = OBJECTIVE_DEFS[r.objective];
+      const term = r.props.find(o => o.kind === def.kind);
+      return {
+        objective: r.objective,
+        kind: def.kind,
+        goalDone: !!r.goalDone,
+        state: term ? term.state : null,
+        progress: term ? (term.progress || 0) : 0,
+        timeLeft: term ? (term.timeLeft || 0) : 0,
+        hp: term ? (term.hp || 0) : 0,
+      };
+    },
+    /** Force-complete (or fail) the current objective, unlocking the room. */
+    completeGoal(success) {
+      const r = game.room;
+      if (!r.objective) return false;
+      const def = OBJECTIVE_DEFS[r.objective];
+      const term = r.props.find(o => o.kind === def.kind);
+      if (term) term.state = success === false ? 'failed' : 'done';
+      r.goalDone = true;
+      game.checkRoomClear();
+      return true;
+    },
+    /** Spawn an enemy flagged as an "elite" variant. Currently just tags
+        e.elite=true; blackoutGuard sets e.lightsOut in its own init. */
+    spawnElite(type, x, y) {
+      const e = game.spawnEnemy(type, x, y);
+      e.elite = true;
+      return e.type;
+    },
+    /** Spawn a boss in the current room (used by QA to exercise gateArray). */
+    spawnBoss(type) {
+      if (!ENEMY_DEFS[type] || !ENEMY_DEFS[type].boss) return false;
+      const e = game.spawnEnemy(type, VIEW_W / 2, VIEW_H / 2 - 30);
+      game.boss = e;
+      game.banner = { label: e.def.name, sub: 'BOSS', t: 2.2 };
+      return e.type;
+    },
+    /** Current blackout intensity 0..1 (max e.lightsOut across alive enemies).
+        art-ui drawMetroLightsOut consumes this by name (DEV-003 #1669a33a bde9eeaa). */
+    getLightsOutLevel() { return game.lightsOutLevel || 0; },
+    /** The five Metro Anomaly enemy type keys. */
+    getMetroEnemyTypes() {
+      return ['shadowPassenger', 'rogueSweeper', 'signalNoise', 'blackoutGuard', 'gateArray'];
+    },
     setSfx(on) { Sfx.enabled = !!on; },
   };
 

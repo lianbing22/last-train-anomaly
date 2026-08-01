@@ -48,12 +48,20 @@ def play(page, seed, shot_prefix=None):
             has_enemies = len(s["enemies"]) > 0
             has_exit = any(d["open"] for d in s["room"]["doors"].values())
             has_trapdoor = "trapdoor" in s["room"]["props"]
-            if not (has_enemies or has_exit or has_trapdoor):
+            # Metro objective rooms (restorePower / defendTerminal) sit in the
+            # "no enemies + no open doors + no trapdoor" state by design until
+            # goalDone, while the bot charges/defends the terminal. A live
+            # terminal prop means progress is still possible — NOT a soft-lock.
+            has_terminal = any(k in ("powerTerminal", "repairTerminal")
+                               for k in s["room"]["props"])
+            if not (has_enemies or has_exit or has_trapdoor or has_terminal):
                 page.wait_for_timeout(700)
                 s2 = page.evaluate("() => window.__game.snapshot()")
                 if (s2["state"] == "playing" and not s2["enemies"]
                         and not any(d["open"] for d in s2["room"]["doors"].values())
-                        and "trapdoor" not in s2["room"]["props"]):
+                        and "trapdoor" not in s2["room"]["props"]
+                        and not any(k in ("powerTerminal", "repairTerminal")
+                                    for k in s2["room"]["props"])):
                     softlock = s2
                     break
     page.evaluate("() => window.__bot.stop()")

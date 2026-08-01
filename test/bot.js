@@ -221,6 +221,19 @@ window.__bot = {
     // Room is clear: collect anything valuable, then head for an exit.
     this.DIRS.forEach(d => g.release(d));
 
+    // Metro objective room (restorePower / defendTerminal): the exit doors
+    // stay locked until goalDone, because room.cleared is gated on it (not
+    // on enemies.length). Stand on the active terminal so powerTerminal can
+    // charge (needs player contact + no enemies) / repairTerminal can be
+    // defended. Without this the bot soft-locks the instant it finishes the
+    // spawn waves — every door reads open=false, so the door picker below
+    // bails out and the run stalls on floor 1 forever.
+    if (room.objective && !room.goalDone) {
+      const term = room.props.find(o => !o.gone && o.state === 'active' &&
+        (o.kind === 'powerTerminal' || o.kind === 'repairTerminal'));
+      if (term) { this.walkTo(g, p, term.x, term.y); return; }
+    }
+
     let target = null;
     for (const o of room.props) {
       if (o.gone) continue;

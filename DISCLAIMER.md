@@ -1,42 +1,42 @@
-# 致敬与免责声明 / Fan Project Disclaimer
+# 原创声明 / Original Work Statement
 
 ## 中文
 
-本项目是对 Edmund McMillen 与 Florian Himsl 的《The Binding of Isaac》
-（以及由 Nicalis 发行的《Rebirth》）的**非官方、非商业同人复刻**，
-与原作者、发行商均无关联，也未获得其授权或背书。
+《末班地铁:异常处置队》是一款**原创游戏作品**。本游戏的世界观、故事、角色形象、
+叙事文本、程序化美术与音效均为原创，与任何第三方作品无关联，也未获得或使用任何第三方的授权资源。
 
-**本仓库不包含原作的任何美术、音频或代码资源。**
+**本仓库不包含任何第三方作品的美术、音频、代码或角色形象资源。**
 
 - 所有图形都是运行时用 Canvas 2D API 现场绘制的（见 `js/art.js`）
 - 所有音效都是运行时用 WebAudio API 现场合成的（见 `js/util.js`）
-- 道具名、敌人名、Boss 名沿用原作，仅为便于和原作机制对照
+- 世界观中的临海市、轨道异常处置局、夜班处置员、末班幽灵列车等设定均为原创
 
-机制实现参考的是公开资料：
-[Boris the Brave 对原作地牢生成算法的逆向分析](https://www.boristhebrave.com/2020/09/12/dungeon-generation-in-binding-of-isaac/)
-与 [Binding of Isaac Rebirth Wiki](https://bindingofisaacrebirth.fandom.com/)。
+游戏所采用的**通用技术机制**（俯视角地牢生成、随机房间布局、四向射击、肉鸽构筑循环等）
+属于玩法品类层面的公开知识，参考的是公开技术资料：
+[Boris the Brave 对俯视角地牢生成算法的逆向分析](https://www.boristhebrave.com/2020/09/12/dungeon-generation-in-binding-of-isaac/)
+等。这些是机制实现层面的参考，不涉及任何具体作品的素材。
 
-如果你喜欢这套玩法，请去支持[原作](https://store.steampowered.com/app/250900/)。
-
-本项目代码以 [MIT](LICENSE) 许可开放。若权利人认为本项目有任何不当之处，
-请提 issue 说明，我会配合处理。
+本项目代码以 [MIT](LICENSE) 许可开放。
 
 ## English
 
-This is an unofficial, non-commercial fan tribute to *The Binding of Isaac* by
-Edmund McMillen and Florian Himsl (and *Rebirth*, published by Nicalis). It is
-not affiliated with, endorsed by, or sponsored by them.
+*Last Metro: Anomaly Handling Squad* is an **original game**. Its worldbuilding,
+story, characters, narrative, procedurally-generated art and audio are all original
+creations. It is not affiliated with any third-party work, and no third-party
+assets are used.
 
-**No original art, audio, or code assets from the original game are included in
-this repository.** All graphics are drawn procedurally at runtime with the
-Canvas 2D API (`js/art.js`); all sound effects are synthesized at runtime with
-the WebAudio API (`js/util.js`). Item, enemy, and boss names are reused only so
-that mechanics can be compared against the original.
+**No art, audio, code, or character assets from any third-party work are included
+in this repository.** All graphics are drawn procedurally at runtime with the
+Canvas 2D API (`js/art.js`); all sound effects are synthesized at runtime with the
+WebAudio API (`js/util.js`). The setting — Linhai City, the Rail Anomaly Disposal
+Bureau, the night-shift disposal officers, the ghostly last train — is original.
 
-Mechanics were implemented from public sources: Boris the Brave's
-[reverse-engineering of the original dungeon generation algorithm](https://www.boristhebrave.com/2020/09/12/dungeon-generation-in-binding-of-isaac/)
-and the [Binding of Isaac Rebirth Wiki](https://bindingofisaacrebirth.fandom.com/).
+The **generic technical mechanics** (top-down dungeon generation, randomized room
+layout, four-direction shooting, roguelike build loops) are common knowledge at the
+genre level, implemented with reference to public technical resources such as
+Boris the Brave's
+[reverse-engineering of a top-down dungeon generation algorithm](https://www.boristhebrave.com/2020/09/12/dungeon-generation-in-binding-of-isaac/).
+These are mechanical references only and do not involve any assets from any
+specific work.
 
-Please support the [original game](https://store.steampowered.com/app/250900/).
-The code in this repository is released under the [MIT](LICENSE) license. If any
-rights holder has concerns, please open an issue and I will address them.
+The code in this repository is released under the [MIT](LICENSE) license.

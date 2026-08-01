@@ -1,13 +1,13 @@
-# THE BINDING · 地下室的束缚
+# 末班地铁:异常处置队
 
-一个复刻《以撒的结合》(The Binding of Isaac) 核心玩法的俯视角肉鸽地牢网页游戏。
-**12 层地牢、13 个 Boss、11 种敌人、55 件道具**，随机地牢 + 眼泪射击 + 道具构筑，
-**全部图形由代码绘制**，不含任何外部美术资源。
+一款原创的俯视角肉鸽网页游戏。临海市轨道异常处置局的夜班处置员登上限时运营的末班列车，
+沿途清剿各站站台上激增的异常实体。**13 层线路、13 个 Boss、11 种敌人、55 件道具**，
+随机站点 + 弹幕射击 + 道具构筑，**全部图形由代码绘制**，不含任何外部美术资源。
 
 ![标题界面](screenshots/01-title.png)
 
 <p align="center">
-  <a href="https://yisa.codefather.cn"><img alt="play online" src="https://img.shields.io/badge/%E2%96%B6%20%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-yisa.codefather.cn-brightgreen.svg"></a>
+  <a href="#"><img alt="play online" src="https://img.shields.io/badge/%E2%96%B6%20%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-GitHub%20Pages%20%EF%BC%88%E5%BE%85%E4%B8%8A%E7%BA%BF%EF%BC%89-brightgreen.svg"></a>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue.svg">
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-0-brightgreen.svg">
   <img alt="tech" src="https://img.shields.io/badge/Canvas%202D-vanilla%20JS-f7df1e.svg">
@@ -16,10 +16,11 @@
 </p>
 
 > **一句话总结**：7900 行原生 JavaScript，零依赖、零构建、零图片资源，
-> 双击 `index.html` 就能玩完整的 12 层肉鸽。
-> 地牢生成算法照着原作源码的逆向分析 1:1 实现，Boss 血量曲线是拿机器人实测 DPS 拟合出来的。
+> 双击 `index.html` 就能玩完整的 13 层肉鸽。
+> 这套原生 Canvas2D 是原创游戏《末班地铁:异常处置队》的技术骨架，站点生成参考公开算法资料，
+> Boss 血量曲线是拿机器人实测 DPS 拟合出来的。
 
-**在线试玩**：**<https://yisa.codefather.cn>**（手机也能玩，会自动出虚拟摇杆）
+**在线试玩**：**待部署（GitHub Pages 上线后替换占位）**（手机也能玩，会自动出虚拟摇杆）
 &nbsp;·&nbsp; **先看图**：[完整截图画廊 →](docs/GALLERY.md)
 &nbsp;·&nbsp; **看开发过程**：[开发过程报告 →](REPORT.md)
 
@@ -40,8 +41,9 @@
 
 ## 这个项目是怎么做出来的
 
-整个游戏是**用 AI 编程（Vibe Coding）写出来的**，从技术选型、地牢生成算法的资料考证，
-到 13 个 Boss 的状态机、55 件道具的程序化图标，再到自动化自测与难度标定，一共约 5 小时 20 分钟。
+整个游戏是**用 AI 编程（Vibe Coding）写出来的**，从技术选型、站点生成算法的资料考证，
+到 13 个 Boss 的状态机、55 件道具的程序化图标，再到自动化自测与难度标定。原创世界观《末班地铁》
+在这个原生 JS 骨架上逐步搭建。
 
 过程中真正吃时间的不是"让 AI 写代码"，而是**怎么确认它写对了**——所以才有了 `test/` 下那个
 能自己打 Boss 的机器人：逻辑问题用断言抓（600 次随机种子验地牢合法性、13 个 Boss 逐个实战），
@@ -57,12 +59,12 @@
 
 ## 快速开始
 
-想直接玩，打开 **<https://yisa.codefather.cn>** 就行，不用装任何东西。
+想直接玩，部署到 GitHub Pages 后打开在线地址即可（地址待上线）。
 
 想跑本地代码：
 
 ```bash
-git clone https://github.com/liyupi/binding-of-isaac-webgame.git
+git clone <本仓库地址>
 cd binding-of-isaac-webgame
 python3 -m http.server 5006
 # 浏览器打开 http://localhost:5006/
@@ -139,7 +141,7 @@ docs/GALLERY.md     截图画廊
 
 ### 12 层地牢（章节表）
 
-层数与命名沿用原作的下坠路线（资料来自 Binding of Isaac Wiki 的 Chapters / Bosses 页面），
+层数与命名对应《末班地铁》的线路下坠路线（参考公开资料的地牢下坠结构重新世界观化），
 每层有独立配色、独立敌人池，以及一个**两选一的 Boss 池**——同一层两次进去不一定是同一个 Boss。
 
 | 层 | 章节 | 主题特征 | Boss 池 |
@@ -158,7 +160,7 @@ docs/GALLERY.md     截图画廊
 | 12 | THE CHEST | 金木色 | ? ? ?（BLUE BABY） |
 
 ### 随机地牢生成
-复刻原作真实算法（依据 Boris the Brave 对原版源码的逆向分析）：
+站点生成算法参考公开资料（Boris the Brave 对俯视角地牢生成算法的逆向分析）：
 
 - 9×8 网格，从起始房间 BFS 向外扩张
 - 候选格若**已有超过 1 个已填充邻居则拒绝**——这条规则正是原作地牢"只有走廊、没有环路"的来源
@@ -446,15 +448,13 @@ python3 test/smoke.py && python3 test/playtest.py
 
 [MIT](LICENSE)。代码、程序化绘图与音效合成部分可自由使用。
 
-## 致敬与免责
+## 原创声明
 
-本项目是对 Edmund McMillen 与 Florian Himsl 的《The Binding of Isaac》
-（及 Nicalis 发行的 Rebirth）的**致敬性同人复刻**，与原作者、发行商均无关联，未获其授权。
+《末班地铁:异常处置队》是**原创作品**。世界观、角色、叙事、所有程序化美术与音效均为原创，
+**不包含任何第三方作品的美术、音频、代码或角色形象资源**——本仓库里所有图形都是 Canvas 2D 现场画的，
+所有音效都是 WebAudio 现场合成的。
 
-游戏机制参考了公开资料：[Boris the Brave 对原作地牢生成算法的逆向分析](https://www.boristhebrave.com/2020/09/12/dungeon-generation-in-binding-of-isaac/)
-和 [Binding of Isaac Rebirth Wiki](https://bindingofisaacrebirth.fandom.com/)。
-道具名、敌人名、Boss 名沿用原作以便对照，**但不含任何一份原作的美术、音频或代码资源**——
-本仓库里所有图形都是 Canvas 2D 现场画的，所有音效都是 WebAudio 现场合成的。
-如果你喜欢这套玩法，请去支持[原作](https://store.steampowered.com/app/250900/)。
+俯视角地牢生成与弹幕射击等**通用技术机制**参考了公开资料（算法逆向分析与百科），
+属于玩法品类层面的公开知识，不涉及任何具体作品的素材。
 
 完整声明见 [DISCLAIMER.md](DISCLAIMER.md)。

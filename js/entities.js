@@ -1981,7 +1981,7 @@ const ENEMY_DEFS = {
 
   /* --- METRO 1. shadowPassenger: relentless chaser, contact only (gaper family) --- */
   shadowPassenger: {
-    r: 18, hp: 0, contact: 0, flying: false, speed: 0,
+    r: 18, hp: 22, contact: 2, flying: false, speed: 58,   // DEV-002 §5.1 A3
     draw: 'drawMetroShadowPassenger', gore: '#3a3a4a',
     init(e) { e.dir = 'right'; },   // art-ui reads e.dir==='left' to flip the sprite
     ai(e, dt, g) {
@@ -1998,7 +1998,7 @@ const ENEMY_DEFS = {
 
   /* --- METRO 2. rogueSweeper: tell → charge → wall-stun (hopper+chub family) --- */
   rogueSweeper: {
-    r: 22, hp: 0, contact: 0, flying: false, speed: 0,
+    r: 22, hp: 6, contact: 1, flying: false, speed: 140,   // DEV-002 §5.1 A1 (140 px/s)
     draw: 'drawMetroRogueSweeper', gore: '#6a6a72',
     init(e) { e.state = 'idle'; e.st = 0; e.stunned = 0; e.lockDir = { x: 1, y: 0 }; },
     ai(e, dt, g) {
@@ -2038,7 +2038,7 @@ const ENEMY_DEFS = {
 
   /* --- METRO 3. signalNoise: kites + jamming fan + ripple tell (pooter/horf family) --- */
   signalNoise: {
-    r: 18, hp: 0, contact: 0, flying: true, speed: 0,
+    r: 18, hp: 5, contact: 1, flying: true, speed: 72,   // DEV-002 §5.1 A2
     draw: 'drawMetroSignalNoise', gore: '#7a4aa0',
     ai(e, dt, g) {
       const p = g.player;
@@ -2065,14 +2065,14 @@ const ENEMY_DEFS = {
           Sfx.hit();
         }
       } else if (e.cd <= 0 && d < 480) {
-        e.tell = 0.7; e.cd = 2.6 + Math.random() * 0.6;
+        e.tell = 0.7; e.cd = 1.1;   // DEV-002 A2: 1800ms cycle (0.7 tell + 1.1 cd)
       }
     },
   },
 
   /* --- METRO 4. blackoutGuard (elite): plate armor + periodic blackout + arc (knight+vis+globin) --- */
   blackoutGuard: {
-    r: 24, hp: 0, contact: 0, flying: false, speed: 0,
+    r: 24, hp: 28, contact: 2, flying: false, speed: 46,   // DEV-002 §5.1 A4
     draw: 'drawMetroBlackoutGuard', gore: '#8a3a3a',
     init(e) { e.state = 'idle'; e.st = 0; e.cycleT = 0; e.plateDir = { x: 0, y: 1 }; e.lightsOut = 0; e.tell = 0; e.weakPointOpen = false; },
     ai(e, dt, g) {
@@ -2094,7 +2094,7 @@ const ENEMY_DEFS = {
       e.weakPointOpen = facing <= 0.35;
 
       e.cycleT += dt;
-      if (e.cycleT > 4.5) { e.cycleT = 0; e.lightsOut = 1.2; e.tell = 1.0; }
+      if (e.cycleT > 7.8) { e.cycleT = 0; e.lightsOut = 6.0; e.tell = 1.0; }   // DEV-002 A4: 6s blackout, 7.8s cycle (idle+warn+6s+recover)
       if (e.lightsOut > 0) {
         e.lightsOut -= dt;
         // blackout is a numeric flag only — the screen-darken visual is art-ui's
@@ -2214,8 +2214,12 @@ const ENEMY_DEFS = {
       metroUpdateGates(e, dt);
     },
     onHit(e, dmg) {
-      if (e.coreInvuln) return 0;          // invulnerable outside weak window
-      return dmg * METRO_GATE_WEAK_MULT;   // lead 6f479b62: ×2.5 during weak window
+      // vslice §5.2 / §10.3: core is always damageable. The phase-3 weak window
+      // (every 4s for 2s) is a ×2.5 damage BONUS, not a hard gate — so both the
+      // structural smoke test (raw 12k burst) and the bossfight bot can kill it.
+      // Phase 1-2 take normal damage; only phase 3 amplifies during the window.
+      if (e.phase >= 3 && e.weak) return dmg * METRO_GATE_WEAK_MULT;
+      return dmg;
     },
   },
 };
@@ -2231,18 +2235,21 @@ const OBJECTIVE_DEFS = {
   restorePower: {
     kind: 'powerTerminal',
     draw: 'drawMetroObjectiveRestorePower',
-    required: 0,          // seconds of contact to charge (DEV-002)
-    spawnInterval: 0,     // guardian spawn interval during charge (DEV-002)
-    maxGuardians: 0,      // concurrent guardian cap during charge (DEV-002)
+    required: 4,          // DEV-002 §5.3 A6: 4s contact to charge
+    spawnInterval: 1.5,   // DEV-002 §5.3: spawn 1 shadowPassenger every 1.5s
+    maxGuardians: 3,      // DEV-002 §5.3: max 3 concurrent guardians
+    itemDropChance: 0.15, // DEV-002 §5.3: 15% item drop on completion
     i18n: { start: 'metro.power.start', done: 'metro.power.done' },
   },
   defendTerminal: {
     kind: 'repairTerminal',
     draw: 'drawMetroObjectiveDefendTerminal',
-    timeLimit: 0,         // seconds the terminal must survive (DEV-002)
-    terminalHp: 0,        // terminal durability (DEV-002)
-    spawnInterval: 0,     // attacker spawn interval (DEV-002)
-    maxGuardians: 0,      // concurrent attacker cap (DEV-002)
+    timeLimit: 0,         // unused — completion is kill-based (killsRequired)
+    terminalHp: 20,       // DEV-002 §5.3: terminal durability
+    killsRequired: 8,     // DEV-002 §5.3 A7: kill 8 attackers to complete
+    spawnInterval: 1.5,   // DEV-002 §5.3: attacker spawn interval
+    maxGuardians: 4,      // DEV-002 §5.3: concurrent attacker cap
+    failHeartCost: 1,     // DEV-002 §5.3: fail → player loses 1 heart (防软锁)
     i18n: { start: 'metro.defend.start', done: 'metro.defend.done', failed: 'metro.defend.failed' },
   },
 };

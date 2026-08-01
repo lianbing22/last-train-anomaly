@@ -25,7 +25,7 @@ def main():
     with sync_playwright() as pw:
         b = pw.chromium.launch(headless=True)
         page = b.new_context(viewport={"width": 900, "height": 540}).new_page()
-        page.goto("http://localhost:5006/?mute")
+        page.goto(os.environ.get("TEST_URL", "http://localhost:5006/?mute"))
         page.wait_for_timeout(700)
         page.add_script_tag(content=BOT)
 

@@ -780,6 +780,73 @@ const ITEMS = [
     },
     apply(p) { p.stats.damage += 1.8; p.flags.aura = true; },
   },
+  /* === METRO ANOMALY工具道具 (DEV-002 §5.4) — 10 件原创, 数值锚定现有同类量级, 仅用既有 Player API === */
+  {
+    id: 'spareBattery', name: 'SPARE BATTERY', desc: '射速 +0.8, 射程 +70',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-9, -12, 18, 24); inkFill(ctx, '#2f3b2f', 2.6);
+      ctx.fillStyle = '#d4c84a'; ctx.fillRect(-9, -12, 18, 5);
+      ctx.fillStyle = '#e8e0c0'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.fillText('mAh', 0, 6); },
+    apply(p) { p.stats.fireRate += 0.8; p.stats.range += 70; },
+  },
+  {
+    id: 'insulatedGloves', name: 'INSULATED GLOVES', desc: '生命上限 +1 心, 击退缓冲',
+    icon(ctx) { ctx.fillStyle = '#c9a86a'; ctx.fillRect(-10, -4, 9, 14); ctx.fillRect(1, -4, 9, 14);
+      ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2; ctx.strokeRect(-10, -4, 9, 14); ctx.strokeRect(1, -4, 9, 14); },
+    apply(p) { p.addMaxHp(2); p.flags.knockback += 60; },
+  },
+  {
+    id: 'tacticalFlashlight', name: 'TACTICAL FLASHLIGHT', desc: '眼泪减速, 射程 +80',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-5, -12, 10, 22); inkFill(ctx, '#2a2a32', 2.4);
+      ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(0, -12, 6, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#444'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -12, 6, 0, TAU); ctx.stroke(); },
+    apply(p) { p.flags.slow += 1; p.stats.range += 80; },
+  },
+  {
+    id: 'maintenanceTablet', name: 'MAINTENANCE TABLET', desc: '15% 暴击, 射程 +40',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-11, -8, 22, 16); inkFill(ctx, '#1f2a3a', 2.4);
+      ctx.fillStyle = '#4aa3d4'; ctx.fillRect(-8, -5, 16, 10);
+      ctx.fillStyle = '#1f2a3a'; ctx.fillRect(-6, -3, 4, 2); ctx.fillRect(-6, 1, 8, 2); },
+    apply(p) { p.flags.crit += 0.15; p.stats.range += 40; },
+  },
+  {
+    id: 'emergencyBroadcaster', name: 'EMERGENCY BROADCASTER', desc: '跟班 +1, 应急光环',
+    icon(ctx) { ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); inkFill(ctx, '#b03030', 2.6);
+      ctx.strokeStyle = '#ffe0a0'; ctx.lineWidth = 2; for (const r of [5, 8]) { ctx.beginPath(); ctx.arc(0, 0, r, -0.8, 0.8); ctx.stroke(); } },
+    apply(p) { p.flags.familiars += 1; p.flags.aura = true; },
+  },
+  {
+    id: 'reflectiveVest', name: 'REFLECTIVE VEST', desc: '眼泪反弹, 生命上限 +1 心',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-10, -12, 20, 24); inkFill(ctx, '#d8a020', 2.4);
+      ctx.strokeStyle = '#f0f0f0'; ctx.lineWidth = 1.8; for (let i = -8; i <= 8; i += 6) { ctx.beginPath(); ctx.moveTo(i, -12); ctx.lineTo(i + 3, 12); ctx.stroke(); } },
+    apply(p) { p.flags.bounce += 1; p.addMaxHp(2); },
+  },
+  {
+    id: 'infraredThermometer', name: 'INFRARED THERMOMETER', desc: '远距加伤, 弹速 +60',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-10, -6, 14, 12); inkFill(ctx, '#3a2030', 2.4);
+      ctx.fillStyle = '#e85060'; ctx.beginPath(); ctx.arc(4, 0, 6, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#888'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(4, 0, 6, 0, TAU); ctx.stroke(); },
+    apply(p) { p.flags.coal += 1; p.stats.shotSpeed += 60; },
+  },
+  {
+    id: 'portableToolkit', name: 'PORTABLE TOOLKIT', desc: '环绕件 +1, 击退 +50',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-11, -8, 22, 16); inkFill(ctx, '#5a4030', 2.4);
+      ctx.fillStyle = '#c0a060'; ctx.fillRect(-3, -10, 6, 4);
+      ctx.strokeStyle = '#d0c080'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(8, 4); ctx.stroke(); },
+    apply(p) { p.flags.orbital += 1; p.flags.knockback += 50; },
+  },
+  {
+    id: 'accessUpgradeCard', name: 'ACCESS UPGRADE CARD', desc: '维修积分 +10, 幸运 +1, 射程 +30',
+    icon(ctx) { ctx.beginPath(); ctx.rect(-8, -12, 16, 24); inkFill(ctx, '#1a3a5a', 2.4);
+      ctx.fillStyle = '#ffe0a0'; ctx.fillRect(-5, -4, 10, 4);
+      ctx.fillStyle = '#dfe4ea'; ctx.font = 'bold 7px monospace'; ctx.textAlign = 'center'; ctx.fillText('L13', 0, 8); },
+    apply(p) { p.coins += 10; p.stats.luck += 1; p.stats.range += 30; },
+  },
+  {
+    id: 'pulseAmplifierModule', name: 'PULSE AMPLIFIER MODULE', desc: '伤害 +1.2, 弹速 +80',
+    icon(ctx) { ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); inkFill(ctx, '#3a2a5a', 2.6);
+      ctx.strokeStyle = '#e060e0'; ctx.lineWidth = 2.4; for (const r of [4, 7]) { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); } },
+    apply(p) { p.stats.damage += 1.2; p.stats.shotSpeed += 80; },
+  },
 ];
 
 const ITEM_BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));

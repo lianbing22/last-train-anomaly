@@ -101,6 +101,8 @@ CASES = [
     (3011, 10, "satan"),
     (3012, 11, "isaacBoss"),
     (3013, 12, "blueBaby"),
+    # METRO (DEV-002): L13 gateArray, hp=180 static (noScale), weak-window ×2.5. Pass bar >78%.
+    (3099, 13, "gateArray"),
 ]
 
 
@@ -113,7 +115,7 @@ def main():
         page = ctx.new_page()
         page.on("pageerror", lambda e: errs.append(str(e)))
         page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
-        page.goto("http://localhost:5006/?mute")
+        page.goto(os.environ.get("TEST_URL", "http://localhost:5006/?mute"))
         page.wait_for_timeout(700)
         page.add_script_tag(content=BOT)
 

@@ -11,7 +11,7 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
-URL = "http://localhost:5006/?mute"
+URL = os.environ.get("TEST_URL", "http://localhost:5006/?mute")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 errors = []

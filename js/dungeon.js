@@ -31,6 +31,8 @@ const CHAPTERS = [
   { key: 'sheol', theme: 'sheol', label: 'SHEOL', bosses: ['satan'] },
   { key: 'cathedral', theme: 'cathedral', label: 'CATHEDRAL', bosses: ['isaacBoss'] },
   { key: 'chest', theme: 'chest', label: 'THE CHEST', bosses: ['blueBaby'] },
+  // METRO (DEV-002 §8): L13 zero-transfer-station — single exclusive boss, no level scaling.
+  { key: 'transferStation', theme: 'transferStation', label: 'TRANSFER STATION', bosses: ['gateArray'] },
 ];
 
 /* ---------------------------------------------------------------- floorplan */
@@ -316,6 +318,7 @@ const ENEMY_POOLS = [
   /* 10 Sheol      */['vis', 'knight', 'boomfly', 'maw', 'globin', 'clotty'],
   /* 11 Cathedral  */['knight', 'vis', 'maw', 'hopper', 'boomfly', 'globin'],
   /* 12 The Chest  */['vis', 'knight', 'maw', 'boomfly', 'globin', 'clotty'],
+  /* 13 Transfer Station (METRO DEV-002 §8): shadowPassenger weighted 2×, blackoutGuard elite */['shadowPassenger', 'shadowPassenger', 'rogueSweeper', 'signalNoise', 'signalNoise', 'blackoutGuard', 'gaper', 'fly'],
 ];
 
 function pickEnemyTypes(level, rng, count) {
@@ -330,6 +333,12 @@ function pickEnemyTypes(level, rng, count) {
   for (let i = 0; i < out.length; i++) {
     if (out[i] !== 'vis') continue;
     if (++vis > 1) out[i] = rng.pick(pool.filter(t => t !== 'vis'));
+  }
+  // METRO (DEV-002 §8): blackoutGuard is an elite — max 1 per room, same rule as vis.
+  let bg = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] !== 'blackoutGuard') continue;
+    if (++bg > 1) out[i] = rng.pick(pool.filter(t => t !== 'blackoutGuard'));
   }
   return out;
 }
@@ -494,7 +503,7 @@ function generateFloor(level, seed, usedBosses) {
   const rng = makeRng(seed);
   const plan = genFloorPlan(level, rng);
   plan.chapter = CHAPTERS[clamp(level - 1, 0, CHAPTERS.length - 1)];
-  plan.theme = THEMES[plan.chapter.theme];
+  plan.theme = THEMES[plan.chapter.theme] || THEMES.necropolis;   // METRO: transferStation theme art pending DEV-003 — fall back so generation never crashes
   plan.bossType = pickBoss(plan.chapter, rng, usedBosses);
   populateFloor(plan, rng);
   return plan;

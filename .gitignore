@@ -15,6 +15,15 @@ node_modules/
 # 大体积测试基线快照（本地回归用，不入库）
 baselines/
 
+# 测试瞬态运行产物（每次跑 smoke/playtest/bot 都变，入库只制造噪音）
+# 正式验收证据走 task comment / CI artifact，不进 git
+test/bot-results.json
+test/last-results.json
+
+# shell typo 产生的异常空文件（如 `--foo=bar` 误写为 `=bar`）
+/=*
+=
+
 # 密钥与环境变量
 .env
 .env.*

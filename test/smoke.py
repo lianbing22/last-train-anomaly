@@ -95,7 +95,7 @@ def main():
         kill_fail = []
         strong = ["sadOnion", "cricket", "maxHead", "steven", "innerEye",
                   "theBelt", "breakfast", "brotherBobby"]
-        r = bossfight.fight(page, 3001, 1, strong, boss="monstro")
+        r = bossfight.fight(page, 3001, 1, strong, boss_type="monstro")
         if not r["killed"]:
             kill_fail.append(("monstro", r["bossHpLeft"], int(r["dpsFrac"] * 100)))
         check("代表性 Boss 真实 DPS 击杀(bot, 无 god)",

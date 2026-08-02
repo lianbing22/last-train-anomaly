@@ -18,7 +18,7 @@ BOT = open(os.path.join(ROOT, "test", "bot.js")).read()
 GAME_BUDGET = float(os.environ.get("GB", "70"))
 
 
-def fight(page, seed, floor, items, boss=None, shot=None):
+def fight(page, seed, floor, items, boss_type=None, shot=None):
     page.evaluate(f"() => window.__game.start({seed})")
     page.wait_for_timeout(250)
     if floor > 1:
@@ -26,8 +26,8 @@ def fight(page, seed, floor, items, boss=None, shot=None):
         page.wait_for_timeout(250)
     for it in items:
         page.evaluate(f"() => window.__game.giveItem('{it}')")
-    if boss:
-        page.evaluate(f"() => window.__game.warpToBoss('{boss}')")
+    if boss_type:
+        page.evaluate(f"() => window.__game.warpToBoss('{boss_type}')")
     else:
         page.evaluate("() => window.__game.warpTo('boss')")
     page.wait_for_timeout(300)
@@ -86,23 +86,22 @@ def loadout(floor):
     """2 collectibles per completed floor, capped at the pool size."""
     return ITEM_POOL[:min(len(ITEM_POOL), max(1, (floor - 1) * 2 + 1))]
 
-# One case per boss, fought on the floor it belongs to.
+# METRO T8 (#8b8b864a): CASES 与 CHAPTERS（10 层）对齐——每层取一个代表 boss，
+# 覆盖 4 区域 + 章节池内 10 个 boss。L1/L2 站台层共用 gateArray（教学 hp=180），
+# L10 终局复用 gateArray（hp=1200）。截图矩阵见 screenshots/fight-L*.png。
+# 池外终点守卫（hush/satan/isaacBoss/blueBaby）不在章节池内，正常流程不可见，
+# 由 control group 单独做 DPS 探针（warpToBoss 直召）。
 CASES = [
-    (3001, 1, "monstro"),
-    (3002, 1, "duke"),
-    (3003, 2, "larry"),
-    (3004, 3, "chub"),
-    (3005, 4, "gurdy"),
-    (3006, 5, "monstroII"),
-    (3007, 6, "mom"),
-    (3008, 7, "scolex"),
-    (3009, 8, "momsHeart"),
-    (3010, 9, "hush"),
-    (3011, 10, "satan"),
-    (3012, 11, "isaacBoss"),
-    (3013, 12, "blueBaby"),
-    # METRO (DEV-002): L13 gateArray, hp=180 static (noScale), weak-window ×2.5. Pass bar >78%.
-    (3099, 13, "gateArray"),
+    (3001, 1, "gateArray"),     # L1 教学（T12 teachingHp=180）
+    (3002, 3, "monstro"),       # L3 夯土机
+    (3003, 3, "duke"),          # L3 集线器
+    (3004, 4, "larry"),         # L4 爬行体
+    (3005, 5, "chub"),          # L5 夯土机 II
+    (3006, 6, "gurdy"),         # L6 重型机
+    (3007, 7, "monstroII"),     # L7 夯土机 III
+    (3008, 8, "mom"),           # L8 主控
+    (3009, 9, "momsHeart"),     # L9 心核
+    (3010, 9, "scolex"),        # L9 钻探
 ]
 
 
@@ -119,19 +118,20 @@ def main():
         page.wait_for_timeout(700)
         page.add_script_tag(content=BOT)
 
-        for seed, floor, boss in CASES:
+        for seed, floor, boss_type in CASES:
             items = loadout(floor)
-            r = fight(page, seed, floor, items, boss=boss,
-                      shot=f"fight-L{floor:02d}-{boss}.png")
+            r = fight(page, seed, floor, items, boss_type=boss_type,
+                      shot=f"fight-L{floor:02d}-{boss_type}.png")
             rows.append(r)
             verdict = "KILL" if r["killed"] else ("DEAD" if r["died"] else "TIMEOUT")
             print(f"  L{floor:<2} {r['boss']:<10} items={r['items']:<2} -> {verdict:<7} "
                   f"boss {r['bossHp0']}->{r['bossHpLeft']} ({int(r['dpsFrac']*100)}% dmg)  "
                   f"playerHp={r['playerHp']}  gameT={r['gameTime']}s wall={r['wall']}s")
 
-        # Control group: the same final boss with nothing but the starting kit.
-        naked = fight(page, 3099, 12, [], boss="blueBaby")
-        print(f"  [对照] L12 blueBaby 0 道具 -> "
+        # Control group: L10 终局 gateArray（hp=1200）裸装 DPS 探针——验证 noScale 终局 hp
+        # 在零道具下限下的可玩性（不期望击杀，只看 DPS% 是否合理）。
+        naked = fight(page, 3099, 10, [], boss_type="gateArray")
+        print(f"  [对照] L10 gateArray(1200hp) 0 道具 -> "
               f"{'KILL' if naked['killed'] else ('DEAD' if naked['died'] else 'TIMEOUT')}"
               f"  ({int(naked['dpsFrac']*100)}% dmg)")
         b.close()

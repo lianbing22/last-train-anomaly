@@ -307,7 +307,7 @@ def main():
             # 与 smoke.py 的"代表性 Boss 真实 DPS 击杀"同构。
             strong = ["sadOnion", "cricket", "maxHead", "steven", "innerEye",
                       "theBelt", "breakfast", "brotherBobby"]
-            r = bossfight.fight(page, 3001, 1, strong, boss="monstro")
+            r = bossfight.fight(page, 3001, 1, strong, boss_type="monstro")
             s = snap(page)
             check("Boss 被击杀", r["killed"] and s["boss"] is None and len(s["enemies"]) == 0,
                   f'killed={r["killed"]} boss={s["boss"] is not None} '

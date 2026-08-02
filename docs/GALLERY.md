@@ -119,7 +119,7 @@
 
 <table>
 <tr>
-<td width="50%"><img src="../screenshots/A-enemy-lineup.png" alt="敌人"><br><b>普通敌人</b><br>共 11 种，移动与攻击模式各不相同：直线追击、悬空游走、完全固定、撞墙反弹、跳跃逼近、死亡爆炸、正面免伤……</td>
+<td width="50%"><img src="../screenshots/A-enemy-lineup.png" alt="敌人"><br><b>普通敌人</b><br>共 15 种，移动与攻击模式各不相同：直线追击、悬空游走、完全固定、撞墙反弹、跳跃逼近、死亡爆炸、正面免伤……</td>
 <td width="50%"><img src="../screenshots/B-combat-feedback.png" alt="命中反馈"><br><b>命中反馈</b><br>命中停顿（冻结几帧）、受击几何闪白 + 故障红断续轮廓、机械碎片/电弧/黑烟粒子、击退、屏幕震动</td>
 </tr>
 <tr>
@@ -165,7 +165,7 @@
 <table>
 <tr>
 <td width="50%"><img src="../screenshots/bot-run-1.png" alt="机器人试玩"><br><b>机器人全流程试玩</b><br>它自己会瞄准前先在某一轴对齐、风筝拉距、躲射弹、绕坑洞、Boss 蓄力时侧向拉开</td>
-<td width="50%"><img src="../screenshots/fight-L12-blueBaby.png" alt="最终守卫者实战"><br><b>最终守卫者实战</b><br>机器人在无无敌状态下击杀 6347 血的末班幽灵，耗时 74.6 秒</td>
+<td width="50%"><img src="../screenshots/fight-L01-gateArray.png" alt="教学 Boss 实战"><br><b>教学 Boss 实战（gateArray L1）</b><br>机器人在无无敌状态下击杀 180hp 教学门阵列（T12 teachingHp）；真实闭环见 test/realrun_l1_l2.py</td>
 </tr>
 </table>
 

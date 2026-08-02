@@ -12,7 +12,7 @@
   <img alt="dependencies" src="https://img.shields.io/badge/dependencies-0-brightgreen.svg">
   <img alt="tech" src="https://img.shields.io/badge/Canvas%202D-vanilla%20JS-f7df1e.svg">
   <img alt="assets" src="https://img.shields.io/badge/%E7%BE%8E%E6%9C%AF%E8%B5%84%E6%BA%90-100%25%20%E4%BB%A3%E7%A0%81%E7%BB%98%E5%88%B6-e0533d.svg">
-  <img alt="floors" src="https://img.shields.io/badge/%E5%9C%B0%E9%93%81-10%20%E5%B1%82%20%C2%B7%2010%20Boss%20%C2%B7%2055%20%E9%81%93%E5%85%B7-8b5a2b.svg">
+  <img alt="floors" src="https://img.shields.io/badge/%E5%9C%B0%E9%93%81-10%20%E5%B1%82%20%C2%B7%2014%20Boss%20%C2%B7%2065%20%E9%81%93%E5%85%B7-8b5a2b.svg">
 </p>
 
 > **一句话总结**：约 9700 行原生 JavaScript，零依赖、零构建、零图片资源，
@@ -314,7 +314,7 @@ ORBITAL DRONE（环绕无人机）、KINETIC SHIELD（护盾泡）
 不是纯单元测试。
 
 ```bash
-python3 test/smoke.py       # 结构冒烟：10 层 / 14 Boss / 65 道具 / 15 敌人 全部可运转（18 项断言）
+python3 test/smoke.py       # 结构冒烟：10 层 / 14 Boss / 65 道具 / 15 敌人 全部可运转（29 项断言）
 python3 test/playtest.py    # 70 项功能断言 + 截图
 GB=80 python3 test/bossfight.py            # 10 个 Boss 逐个实战可胜性（无无敌）
 RUNS=4 BUDGET=600 python3 test/botrun.py   # 机器人全流程试玩
@@ -323,7 +323,7 @@ python3 test/gallery.py     # 每层 + 每个 Boss 各出一张图，供人工�
 python3 test/visual.py      # 摆拍特定场景的美术复查截图
 ```
 
-### 1. 结构冒烟 `test/smoke.py` — **18 / 18 通过**
+### 1. 结构冒烟 `test/smoke.py` — **29 / 29 通过**
 
 秒级的整体性检查：10 层章节表与 `MAX_FLOOR` 一致、65 件道具 id 无重复、
 Boss 与敌人种类达标；然后**逐层生成并渲染**、**逐个 Boss 生成并跑完状态机再打死**、
@@ -331,7 +331,7 @@ Boss 与敌人种类达标；然后**逐层生成并渲染**、**逐个 Boss 生
 与 Seed 复现深比**，最后断言零 console 报错。
 这是那种"改了个函数名忘了改调用点"能在几秒内被抓住的测试。
 
-### 2. 功能断言 `test/playtest.py` — **70 / 70 通过**
+### 2. 功能断言 `test/playtest.py` — **68-70 / 70（[6] 敌人掉血 + WASD 走门为已知 flaky 时序项）**
 
 覆盖原有的 54 项（移动、射击、房间生命周期、道具拾取与叠加、Boss 流程、
 死亡/通关界面、移动端摇杆与画布缩放、帧率、console）之外，新增：
@@ -351,10 +351,11 @@ Boss 与敌人种类达标；然后**逐层生成并渲染**、**逐个 Boss 生
 
 ### 3. Boss 战可胜性 `test/bossfight.py` — **10 / 13 击杀，13 个全部被打到 78% 血量以下**
 
-> ⚠ 下表为**章节重构前 13 层版本**的基线实测数据，引用原作层号与 Boss 名。重构为 10 层地铁区域后
-> 需按新章节表重跑（`test/bossfight.py` 的 CASES 同步更新见 METRO-003 §9 R4），数据待补。
+> ⚠ 下表为**章节重构前 13 层版本**的基线实测数据（旧层号 / 旧 Boss 显示名，尚未按新 10 层章节表重跑）。
+> 重构为 10 层地铁区域后需按新章节表重跑（`test/bossfight.py` 的 CASES 同步更新见 METRO-003 §9 R4），数据待补。
+> 新版 10 层结构复用同一 Boss 池与状态机，Boss 显示名已统一为地铁机械语义（见上方章节表）。
 
-每个 Boss 在它自己的楼层、用"每层 2 件道具"的合理配装、由机器人在**无无敌**状态下实战（下表为重构前 12 层结构的实测基线，新版 10 层结构复用同一 Boss 池，Boss 命名采用地铁机械语义，与 entities.js 显示名同步）：
+每个 Boss 在它自己的楼层、用"每层 2 件道具"的合理配装、由机器人在**无无敌**状态下实战（下表保留旧基线数据以供血量曲线参考；新版显示名已与 entities.js 同步）：
 
 | 层 | Boss | 结果 | Boss 血量 | 玩家剩余 | 用时 |
 |---|---|---|---|---|---|

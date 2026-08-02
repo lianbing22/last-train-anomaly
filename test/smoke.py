@@ -430,6 +430,7 @@ def main():
               f"isFn={ui['isFn'] if ui else '?'} activeCall={ui_active['ok'] if ui_active else '?'}")
 
         # --- 完整单局真实推进（bot 真实玩，无 god，验证游戏循环不卡、状态合法）---
+        # T16 (#933f4c8a): transition 是房间切换中的合法中间态，原断言把它误判为死锁。
         page.evaluate("() => window.__game.start(5555)")
         page.wait_for_timeout(200)
         page.evaluate("() => window.__bot.start(20)")
@@ -437,7 +438,7 @@ def main():
         page.evaluate("() => window.__bot.stop()")
         snap = page.evaluate("() => window.__game.snapshot()")
         check("完整单局真实推进(bot, 无 god, 无死锁)",
-              snap["state"] in ("playing", "dead", "win") and snap["elapsed"] > 15,
+              snap["state"] in ("playing", "transition", "dead", "win") and snap["elapsed"] > 15,
               f"state={snap['state']} elapsed={snap['elapsed']} floor={snap['floor']}")
 
         # --- 死亡结算 DOM + 重开（触发真实 update DEAD 路径，非 god）---

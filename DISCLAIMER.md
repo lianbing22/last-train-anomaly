@@ -5,7 +5,8 @@
 《末班地铁:异常处置队》是一款**原创游戏作品**。本游戏的世界观、故事、角色形象、
 叙事文本、程序化美术与音效均为原创，与任何第三方作品无关联，也未获得或使用任何第三方的授权资源。
 
-**本仓库不包含任何第三方作品的美术、音频、代码或角色形象资源。**
+**本仓库不包含任何第三方作品的美术、音频或角色形象资源；代码基础继承自一个 MIT 许可的开源克隆骨架
+（详见 [LICENSE](LICENSE)），其版权与许可声明予以保留，在此基础上重写的全部内容为本项目新增的原创作品。**
 
 - 所有图形都是运行时用 Canvas 2D API 现场绘制的（见 `js/art.js`）
 - 所有音效都是运行时用 WebAudio API 现场合成的（见 `js/util.js`）
@@ -32,9 +33,12 @@ story, characters, narrative, procedurally-generated art and audio are all origi
 creations. It is not affiliated with any third-party work, and no third-party
 assets are used.
 
-**No art, audio, code, or character assets from any third-party work are included
-in this repository.** All graphics are drawn procedurally at runtime with the
-Canvas 2D API (`js/art.js`); all sound effects are synthesized at runtime with the
+**No art, audio, or character assets from any third-party work are included in
+this repository.** The code base inherits from an MIT-licensed open-source clone
+skeleton (see [LICENSE](LICENSE)); the upstream copyright and permission notice
+are retained, and everything rewritten on top of it is original work added by
+this project. All graphics are drawn procedurally at runtime with the Canvas 2D
+API (`js/art.js`); all sound effects are synthesized at runtime with the
 WebAudio API (`js/util.js`). The setting — Linhai City, the Rail Anomaly Disposal
 Bureau, the night-shift disposal officers, the ghostly last train — is original.
 

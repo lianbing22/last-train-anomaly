@@ -29,8 +29,11 @@ const METRO_PALETTE = {
 };
 
 /* Floor / wall palettes per chapter.
-   `flesh: true` swaps the baked floor over to the organic look used by the
-   Womb-family chapters (no tile grid, veins and membrane instead of stone). */
+   注: 下面 basement..chest 这一组是早期兼容 theme 字典, 当前 CHAPTERS 已全部
+   切到 platform/tunnel/equipment/control 四个 metro region theme (见下方 METRO 块);
+   旧条目仅作 fallback (dungeon.js genTheme 兜底 + renderTitle 背景色), 其 name 字段
+   不再被任何代码读取, 玩家可见章节名以 dungeon.js CHAPTERS[].label 为准。
+   `flesh: true` swaps the baked floor over to the organic look (no tile grid). */
 const THEMES = {
   basement: {
     name: 'THE BASEMENT',
@@ -116,9 +119,10 @@ const THEMES = {
     grime: 'rgba(28,18,4,0.5)', accent: '#e0bb5a', fog: 'rgba(30,20,5,0.5)',
     stain: '#4a2a10', holy: true,
   },
-  /* METRO (METRO-009 §2): four differentiated regions replacing the Isaac
-     chapter themes. `region` 字段触发 bakeFloor/drawWalls/drawVignette 的
-     metro 分支; 颜色派生自 METRO_PALETTE, 语义见 metro-visual-design.md §1。 */
+  /* METRO (METRO-009 §2): four differentiated region themes replacing the
+     early chapter palettes above. `region` 字段触发 bakeFloor/drawWalls/
+     drawVignette 的 metro 分支; 颜色派生自 METRO_PALETTE, 语义见
+     metro-visual-design.md §1。 */
   platform: {
     name: '站台层', region: 'platform',
     floorA: METRO_PALETTE.space.platform, floorB: '#2F4150', grout: METRO_PALETTE.ink.strong,
@@ -331,14 +335,14 @@ function bakeFloor(room, theme) {
   const rng = makeRng(room.seed ^ 0x9e3779b9);
   const T = theme;
 
-  // METRO-009 §2: region 主题触发 metro 地板, 提前返回跳过 Isaac 肉/石/血逻辑。
+  // METRO-009 §2: region 主题触发 metro 地板, 提前返回跳过早期 flesh/stone/blood 逻辑。
   if (T.region) { drawMetroFloor(c, rng, T); return cv; }
 
   c.fillStyle = T.grout;
   c.fillRect(0, 0, VIEW_W, VIEW_H);
 
   if (T.flesh) {
-    // Womb-family chapters: no masonry at all. A membrane of overlapping
+    // flesh 主题: no masonry at all. A membrane of overlapping
     // fleshy lobes with veins crawling across it.
     c.fillStyle = T.floorA;
     c.fillRect(IN_X0, IN_Y0, IN_COLS * TILE, IN_ROWS * TILE);
@@ -583,7 +587,7 @@ function drawWalls(ctx, room, theme) {
   const T = theme;
   const rng = makeRng(room.seed ^ 0x1234567);
 
-  // METRO-009 §2: region 主题触发 metro 墙体, 提前返回跳过 Isaac 砖/肉/骨逻辑。
+  // METRO-009 §2: region 主题触发 metro 墙体, 提前返回跳过早期 brick/flesh/bone 逻辑。
   if (T.region) { drawMetroWall(ctx, rng, T); return; }
 
   // Base wall band around the room.
@@ -594,7 +598,7 @@ function drawWalls(ctx, room, theme) {
   ctx.fillRect(IN_X1, 0, VIEW_W - IN_X1, VIEW_H);
 
   // Brick courses on the top wall (that is the one you read as "vertical").
-  // The Womb chapters have no masonry, so they skip straight to the membrane.
+  // flesh 主题无 masonry, 直接走 membrane 路径。
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, VIEW_W, IN_Y0); ctx.clip();
   if (!T.flesh) {
@@ -2527,7 +2531,7 @@ function drawHush(ctx, e) {
   ctx.restore();
 }
 
-/* --- Satan: a goat-legged throne of a devil --- */
+/* --- drawSatan: 末班主机(内部函数名沿用) — 三相 escalating 末班核心 --- */
 function drawSatan(ctx, e) {
   const R = e.r;
   const air = e.airH || 0;
@@ -2634,7 +2638,8 @@ function drawSatan(ctx, e) {
   ctx.restore();
 }
 
-/* --- shared: the two "final Isaac" bosses are the same silhouette --- */
+/* --- shared silhouette for the two final bosses (信号源 / 末班幽灵); 内部 draw
+       函数名 drawIsaacLike/drawIsaacBoss/drawBlueBaby 沿用, 仅作兼容键 --- */
 function drawIsaacLike(ctx, e, col) {
   const R = e.r;
   shadowUnder(ctx, e.x, e.y + R * 0.9, R * 0.85, 0.36);
@@ -2734,7 +2739,7 @@ function drawBlueBaby(ctx, e) {
     skin: '#93a8bd', iris: '#0e1418', tear: 'rgba(90,120,150,0.9)',
     wingA: '#c9d8e6', wingB: '#8fa3b8', stitched: true, halo: false,
   });
-  // sickly aura, so ??? never reads as just "blue Isaac"
+  // sickly aura, so 末班幽灵 never reads as a plain recolor of 信号源
   ctx.save();
   const g = ctx.createRadialGradient(e.x, e.y, e.r * 0.6, e.x, e.y, e.r * 1.6);
   g.addColorStop(0, 'rgba(80,150,190,0.16)');
@@ -3307,7 +3312,7 @@ function drawMetroItemPortableToolkit(ctx,item){const s=metroNum(item&&item.scal
 function drawMetroItemAccessUpgradeCard(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);metroPanel(ctx,0,0,31,20,METRO_WARM.sand,3);ctx.fillStyle=METRO_WARM.red;ctx.fillRect(-12,-5,9,10);ctx.fillStyle=METRO_WARM.ink;ctx.fillRect(1,-5,10,2);ctx.fillRect(1,0,7,2);ctx.restore();}
 function drawMetroItemPulseAmplifierModule(ctx,item){const s=metroNum(item&&item.scale,1);ctx.save();ctx.scale(s,s);blob(ctx,0,0,13,2.1,8,.18);inkFill(ctx,METRO_WARM.tealDark,2.4);ctx.strokeStyle=METRO_WARM.lamp;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,8,0,TAU);ctx.stroke();metroBolt(ctx,0,0,5,METRO_WARM.sand);ctx.restore();}
 
-function drawMetroObjectiveRestorePower(ctx,e){const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,24);ctx.save();metroShadow(ctx,x,y+r*.8,r*.9,r*.22,.4);ctx.translate(x,y);metroPanel(ctx,0,0,r*1.25,r*1.5,METRO_WARM.umber,5);ctx.fillStyle=METRO_WARM.sand;ctx.fillRect(-r*.4,-r*.48,r*.8,r*.22);ctx.fillStyle=METRO_WARM.tealDark;ctx.fillRect(-r*.32,-r*.08,r*.64,r*.46);metroBolt(ctx,0,r*.1,r*.18,METRO_WARM.lamp);ctx.restore();}
+function drawMetroObjectiveRestorePower(ctx,e){const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,24),p=Math.max(0,Math.min(1,e&&e.progress||0));ctx.save();metroShadow(ctx,x,y+r*.8,r*.9,r*.22,.4);ctx.translate(x,y);metroPanel(ctx,0,0,r*1.25,r*1.5,METRO_WARM.umber,5);ctx.fillStyle=METRO_WARM.sand;ctx.fillRect(-r*.4,-r*.48,r*.8,r*.22);ctx.fillStyle=METRO_WARM.tealDark;ctx.fillRect(-r*.32,-r*.08,r*.64,r*.46);metroBolt(ctx,0,r*.1,r*.18,METRO_WARM.lamp);if(p>0){ctx.strokeStyle=p>=1?METRO_WARM.lamp:'rgba(255,206,74,'+(0.5+p*0.5)+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-r*.82,r*.42,-Math.PI/2,-Math.PI/2+p*TAU);ctx.stroke();}ctx.restore();}
 function drawMetroObjectiveDefendTerminal(ctx,e){const x=metroNum(e.x,0),y=metroNum(e.y,0),r=metroNum(e.r,24);ctx.save();metroShadow(ctx,x,y+r*.78,r*.95,r*.22,.4);ctx.translate(x,y);metroPanel(ctx,0,0,r*1.55,r*.95,METRO_WARM.coal,5);ctx.fillStyle=METRO_WARM.teal;ctx.fillRect(-r*.52,-r*.25,r*1.04,r*.35);ctx.strokeStyle=METRO_WARM.lamp;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,r*.22,r*.34,0,TAU);ctx.stroke();ctx.restore();}
 
 function restorePower(ctx,e){return drawMetroObjectiveRestorePower(ctx,e);}

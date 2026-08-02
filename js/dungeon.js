@@ -1,8 +1,8 @@
 /* ==========================================================================
    dungeon.js — floor plan + room contents.
 
-   The floor plan reproduces the algorithm Isaac actually uses (documented by
-   Boris the Brave's teardown of the original source):
+   The floor plan reproduces the algorithm used by top-down roguelite dungeon
+   generators (documented by Boris the Brave's teardown of the genre):
      * a grid of cells, BFS outward from the start room
      * a candidate cell is rejected if it already has >1 filled neighbour,
        which is what stops the dungeon from ever looping
@@ -42,7 +42,7 @@ const CHAPTERS = [
 
 /* ---------------------------------------------------------------- floorplan */
 function genFloorPlan(level, rng) {
-  // Floors grow from a 5-room basement to a 13-room chest.
+  // Floors grow from a 5-room station to a 13-room terminal.
   const target = clamp(4 + Math.round(level * 0.78) + rng.int(0, 1), 5, 13);
   // A shop shows up once the floor is big enough to spare a third dead end.
   const wantShop = level >= 2 && target >= 7;
@@ -67,7 +67,7 @@ function genFloorPlan(level, rng) {
     while (cells.size < target) {
       if (queue.length === 0) {
         if (reseeds++ > 6) break;
-        queue.push(start);                 // Isaac reseeds the start room too
+        queue.push(start);                 // reseed the start room too
       }
       const cur = queue.shift();
       for (const d of rng.shuffle(DIRS.slice())) {

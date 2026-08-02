@@ -25,7 +25,7 @@
   /* --------------------------------------------------------------- input */
   const input = { mx: 0, my: 0, shootDir: null };
   const held = new Set();
-  const arrowStack = [];          // most recent arrow wins, exactly like Isaac
+  const arrowStack = [];          // most recent arrow wins, exactly like the genre standard
   const touchShoot = [];
   const touchMove = { x: 0, y: 0, active: false };
 
@@ -174,8 +174,8 @@
   }
 
   const DEATH_LINES = [
-    '你在地下室深处倒下了', '妈妈的声音还在楼上回响', '眼泪流干了，也没能走出去',
-    '又一次被困在地下室里', '这一层的怪物赢了',
+    '你倒在了异常车厢深处', '主控广播的信号彻底中断了', '检修弹耗尽, 也没能走出去',
+    '又一次被困在故障车厢里', '这节车厢的异常体赢了',
   ];
 
   let lastState = null;

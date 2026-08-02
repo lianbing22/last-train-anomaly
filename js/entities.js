@@ -1,6 +1,6 @@
 /* ==========================================================================
    entities.js — player, tears, enemies, bosses.
-   Health is counted in HALF hearts everywhere (6 = 3 hearts), matching Isaac.
+   Health is counted in HALF hearts everywhere (6 = 3 hearts), genre standard.
    ========================================================================== */
 'use strict';
 
@@ -747,7 +747,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- BOSS: Monstro — hop, vomit, and a telegraphed body slam --- */
+  /* --- BOSS: 压力罐车(内部 id 'monstro') — hop, vomit, telegraphed slam. 注: id 仅为内部兼容键, 玩家可见名已 Metro 化 --- */
   monstro: {
     r: 76, hp: 160, contact: 2, flying: false, speed: 0, draw: drawMonstro, gore: '#d8bd93',
     boss: true, name: '压力罐车 PRESSURE TANK',
@@ -1159,7 +1159,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- BOSS: Monstro II — Monstro with a brimstone gullet --- */
+  /* --- BOSS: 钻掘履带(内部 id 'monstroII') — 履带版带 brimstone 喷流 --- */
   monstroII: {
     r: 70, hp: 300, contact: 2, flying: false, speed: 0, draw: drawMonstroII, gore: '#8b8f86',
     boss: true, name: '维护压力机 HEAVY PRESS',
@@ -1500,7 +1500,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- BOSS: Hush — sinks, relocates, and floods the room --- */
+  /* --- BOSS: 广播回声投影(内部 id 'hush') — sinks, relocates, floods the room --- */
   hush: {
     r: 82, hp: 340, contact: 2, flying: true, speed: 0, draw: drawHush, gore: '#c9cfd2',
     boss: true, name: '广播回声投影 ECHO BROADCAST',
@@ -1618,7 +1618,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- BOSS: Satan — three escalating phases --- */
+  /* --- BOSS: 末班主机(内部 id 'satan') — three escalating phases --- */
   satan: {
     r: 72, hp: 360, contact: 2, flying: false, speed: 0, draw: drawSatan, gore: '#5b4038',
     boss: true, name: '末班主机 MAINFRAME',
@@ -1746,7 +1746,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- BOSS: Isaac — the cathedral fight, three phases --- */
+  /* --- BOSS: 信号源(内部 id 'isaacBoss') — three phases, final fight --- */
   isaacBoss: {
     r: 58, hp: 380, contact: 2, flying: false, speed: 0, draw: drawIsaacBoss, gore: '#f0dcbe',
     boss: true, name: '信号源 SIGNAL SOURCE',
@@ -1846,7 +1846,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- BOSS: ??? — Isaac's dead twin; faster, and everything homes --- */
+  /* --- BOSS: 末班幽灵(内部 id 'blueBaby') — faster variant, everything homes --- */
   blueBaby: {
     r: 56, hp: 360, contact: 2, flying: false, speed: 0, draw: drawBlueBaby, gore: '#93a8bd',
     boss: true, name: '末班幽灵 GHOST TRAIN',
@@ -2122,7 +2122,7 @@ const ENEMY_DEFS = {
     },
   },
 
-  /* --- METRO BOSS: gateArray — L13 zero-transfer-station boss (isaac/mom/satan family).
+  /* --- METRO BOSS: gateArray — station/gate boss (isaac/mom/satan family).
        noScale:true → hp stays at METRO_GATE_HP (1200) regardless of level.
        Three phases by hp fraction; core is only vulnerable during a timer-driven
        weak window (every METRO_GATE_WEAK_INTERVAL, lasts METRO_GATE_WEAK_WINDOW). --- */

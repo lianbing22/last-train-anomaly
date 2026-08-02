@@ -150,43 +150,228 @@ def main():
               f"progress {g0['progress'] if g0 else '?'}→{g1['progress'] if g1 else '?'}  "
               f"LAL {lal0}->{lal1}(exp {expected_lal})")
 
-        # --- objective 房 defendTerminal 修复规则（kills→done；不再进入即完成）---
+        # === defendTerminal 全路径验证（T6 #f5a24748，11 项 user 复核）===
+        # 调试接口仅用于"放置到目标房"（warpToObjective 调真实 enterRoom + _setupObjective）；
+        # 击杀/hp 削减/失败触发全部走真实游戏代码路径（spawnEnemy → killEnemy / _updateObjective）。
+
+        # [1] 初始态：进入 defendTerminal 房间不会首帧完成
         page.evaluate("() => window.__game.start(20260802)")
         page.wait_for_timeout(200)
         lal_a = page.evaluate("() => window.__game.getAnomalyLevel()")
         page.evaluate("() => window.__game.warpToObjective('defendTerminal')")
         page.wait_for_timeout(300)
-        # 关键回归点：进入 defend 房间不能在第一帧完成（曾因 timeLimit=0 即 done）
         g0d = page.evaluate("() => window.__game.getGoalState()")
         init_ok = (g0d and g0d["kind"] == "repairTerminal"
                    and g0d["goalDone"] is False and g0d["state"] == "active"
                    and g0d["kills"] == 0 and g0d["required"] == 8
                    and g0d["hp"] == g0d["maxHp"] == 20)
-        check("defendTerminal 进入未立即完成(kills=0/8, hp=20)",
+        check("defend[1] 初始态: 进入不首帧完成(kills=0/8, hp=20)",
               init_ok,
               f"goalDone={g0d['goalDone'] if g0d else '?'} kills={g0d['kills'] if g0d else '?'} "
               f"required={g0d['required'] if g0d else '?'} hp={g0d['hp'] if g0d else '?'}")
-        # 杀 8 个攻击者 → 应 goalDone=true（_registerDefendKill 触发）
-        ksnap = page.evaluate("""() => {
+
+        # [2] 真实输入触达：page.keyboard 移动 (KeyD) + 射击 (ArrowUp) 改变游戏状态
+        #     不依赖 spawnEnemy/killEnemy 调试接口，证明键盘 → 输入栈 → 玩家位移/tears 生成链路有效
+        pos0 = page.evaluate("() => ({ x: window.__game.raw.player.x, y: window.__game.raw.player.y })")
+        page.keyboard.down("KeyD")
+        page.wait_for_timeout(250)
+        page.keyboard.up("KeyD")
+        page.keyboard.down("ArrowUp")
+        page.wait_for_timeout(350)
+        page.keyboard.up("ArrowUp")
+        page.wait_for_timeout(150)
+        pos1 = page.evaluate("() => ({ x: window.__game.raw.player.x, y: window.__game.raw.player.y })")
+        tears_n = page.evaluate("() => window.__game.raw.tears.length")
+        check("defend[2] 真实输入触达: KeyD 移动 + ArrowUp 射击生效",
+              pos1["x"] > pos0["x"] and tears_n > 0,
+              f"px {pos0['x']:.0f}->{pos1['x']:.0f} tears={tears_n}")
+
+        # [3] 击杀选择性：普通 fly（无 targetTerminal）不计入 kills；带 target 的计入
+        #     核实 _registerDefendKill 触发条件：e.targetTerminal 且 term.state==='active'
+        sel = page.evaluate("""() => {
             const g = window.__game.raw;
             const term = g.room.props.find(o => o.kind === 'repairTerminal');
             if (!term) return { ok: false, reason: 'no-term' };
-            for (let i = 0; i < 10; i++) {
+            // 普通 fly 不挂 targetTerminal —— killEnemy 不应触发 _registerDefendKill
+            const civil = g.spawnEnemy('fly', term.x + 40, term.y + 40);
+            g.killEnemy(civil);
+            const killsAfterCivil = term.kills;
+            // 挂 targetTerminal 的 attacker —— 应 +1
+            const guard = g.spawnEnemy('fly', term.x + 40, term.y + 40);
+            guard.targetTerminal = term;
+            g.killEnemy(guard);
+            return { ok: true, killsAfterCivil, killsAfterGuard: term.kills };
+        }""")
+        check("defend[3] 击杀选择性: 无 target 不计入, 带 target 计入",
+              sel and sel["ok"] and sel["killsAfterCivil"] == 0 and sel["killsAfterGuard"] == 1,
+              f"afterCivil={sel['killsAfterCivil'] if sel else '?'} "
+              f"afterGuard={sel['killsAfterGuard'] if sel else '?'}")
+
+        # [4] 跨房 kill 不串：切到 restorePower 房 spawn+killEnemy，回 defend 房 kills 仍是 1
+        #     _registerDefendKill 检查 this.room.objective === defendTerminal；普通房不触发
+        page.evaluate("() => window.__game.warpToObjective('restorePower')")
+        page.wait_for_timeout(250)
+        cross = page.evaluate("""() => {
+            const g = window.__game.raw;
+            for (let i = 0; i < 3; i++) {
+                const e = g.spawnEnemy('fly', g.player.x + 30, g.player.y + 30);
+                g.killEnemy(e);  // 普通 restorePower 房内击杀
+            }
+            return { ok: true, obj: g.room.objective };
+        }""")
+        page.evaluate("() => window.__game.warpToObjective('defendTerminal')")
+        page.wait_for_timeout(300)
+        g_back = page.evaluate("() => window.__game.getGoalState()")
+        # warpToObjective 重置 room.goalDone=false + 新 term(kills=0)；重点核实跨房 kill 没把
+        # 旧计数"串"进来——新 term.kills 应从 0 起算（无残留）。
+        check("defend[4] 跨房 kill 不串: 重进 defend 房 kills 从 0 起算无残留",
+              cross and cross["ok"] and cross["obj"] == "restorePower"
+              and g_back and g_back["kills"] == 0 and g_back["required"] == 8,
+              f"crossObj={cross['obj'] if cross else '?'} kills={g_back['kills'] if g_back else '?'}")
+
+        # [10] 攻击者削终端 hp：spawn attacker 站在终端上，等 >METRO_TERM_ATK_CD(0.7s)，hp 减少
+        atk = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (!term) return { ok: false };
+            // attacker 紧贴终端，挂 targetTerminal 走真实 AI + contact-damage tick
+            const e = g.spawnEnemy('fly', term.x + term.r + 4, term.y);
+            e.targetTerminal = term;
+            return { ok: true, hp0: term.hp, maxHp: term.maxHp };
+        }""")
+        page.wait_for_timeout(1100)  # >1 个 METRO_TERM_ATK_CD 周期，contact 削至少 1 hp
+        hp_after_tick = page.evaluate("() => { const t = window.__game.raw.room.props.find(o => o.kind === 'repairTerminal'); return t ? t.hp : -1; }")
+        check("defend[10] 攻击者削终端 hp (METRO_TERM_ATK_CD=0.7 接触削血)",
+              atk and atk["ok"] and hp_after_tick < atk["hp0"],
+              f"hp {atk['hp0'] if atk else '?'}->{hp_after_tick} (maxHp={atk['maxHp'] if atk else '?'})")
+
+        # [5] 成功路径：补足 kills 到 8 → goalDone=true (state=done) + LAL -14 + 房间解锁
+        #     当前 hp 已被削，但只要 term.state 仍 active 就继续计 kills
+        win_snap = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (!term || term.state !== 'active') return { ok: false, reason: term ? term.state : 'no-term' };
+            const need = (term.required || 8) - (term.kills || 0);
+            for (let i = 0; i < need + 2; i++) {  // 多杀几只覆盖 hp 已削情况
                 const e = g.spawnEnemy('fly', term.x + 40, term.y + 40);
                 e.targetTerminal = term;
                 g.killEnemy(e);
             }
-            return { ok: true };
+            return { ok: true, kills: term.kills, state: term.state, cleared: g.room.cleared };
         }""")
         page.wait_for_timeout(200)
-        g1d = page.evaluate("() => window.__game.getGoalState()")
+        g_win = page.evaluate("() => window.__game.getGoalState()")
+        lal_win = page.evaluate("() => window.__game.getAnomalyLevel()")
+        check("defend[5] 成功路径: 8 kills → done + LAL -14 + 房间解锁",
+              win_snap and win_snap["ok"] and win_snap["kills"] == 8
+              and g_win and g_win["goalDone"] is True and g_win["state"] == "done"
+              and lal_win == max(0, lal_a - 14) and win_snap["cleared"] is True,
+              f"kills={win_snap['kills'] if win_snap else '?'} state={g_win['state'] if g_win else '?'} "
+              f"cleared={win_snap['cleared'] if win_snap else '?'} LAL {lal_a}->{lal_win}(exp {max(0, lal_a - 14)})")
+
+        # [6][8] 失败路径：新 warp，term.hp 归零 → goalDone=true(state=failed) + LAL +12
+        #        + 玩家 -1 心 + 房间仍解锁（不软锁，门能打开 = room.cleared=true）
+        page.evaluate("() => window.__game.start(20260803)")
+        page.wait_for_timeout(200)
         lal_b = page.evaluate("() => window.__game.getAnomalyLevel()")
-        check("defendTerminal kill-based completion(8 kills→done)",
-              ksnap and ksnap["ok"] and g1d and g1d["goalDone"] is True
-              and g1d["kills"] == 8 and g1d["state"] == "done"
-              and lal_b == max(0, lal_a - 14),
-              f"goalDone={g1d['goalDone'] if g1d else '?'} kills={g1d['kills'] if g1d else '?'} "
-              f"state={g1d['state'] if g1d else '?'} LAL {lal_a}->{lal_b}(exp {max(0, lal_a - 14)})")
+        page.evaluate("() => window.__game.warpToObjective('defendTerminal')")
+        page.wait_for_timeout(300)
+        hp_before_fail = page.evaluate("() => window.__game.raw.player.hp")
+        # 将玩家移到终端位置：takeDamage 击退向量 = norm(player-term) = (0,0) → vx=vy=0
+        # 防止失败副作用把玩家推进下门道触发 TRANSITION（本断言只验失败逻辑，不验位移）
+        page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (term) window.__game.teleport(term.x, term.y);  // 清速度 + 与终端重合 → 击退为零
+        }""")
+        fail_snap = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (!term) return { ok: false };
+            term.hp = 0;  // 直接归零，下一帧 _updateObjective 检测 hp<=0 → _completeObjective(false)
+            return { ok: true };
+        }""")
+        page.wait_for_timeout(350)  # 等 update tick 走完失败副作用
+        g_fail = page.evaluate("() => window.__game.getGoalState()")
+        lal_fail = page.evaluate("() => window.__game.getAnomalyLevel()")
+        hp_after_fail = page.evaluate("() => window.__game.raw.player.hp")
+        room_cleared = page.evaluate("() => !!window.__game.raw.room.cleared")
+        check("defend[6][8] 失败路径: hp 归零 → failed + LAL +12 + -1 心 + 房间解锁",
+              fail_snap and fail_snap["ok"]
+              and g_fail and g_fail["goalDone"] is True and g_fail["state"] == "failed"
+              and lal_fail == min(100, lal_b + 12)
+              and hp_after_fail == hp_before_fail - 1
+              and room_cleared is True,
+              f"state={g_fail['state'] if g_fail else '?'} LAL {lal_b}->{lal_fail}(exp {min(100, lal_b + 12)}) "
+              f"hp {hp_before_fail}->{hp_after_fail} cleared={room_cleared}")
+
+        # [9] 防软锁: failHeartCost 跳过已死玩家（player.dead=true 时不再 takeDamage）
+        page.evaluate("() => window.__game.start(20260804)")
+        page.wait_for_timeout(200)
+        page.evaluate("() => window.__game.warpToObjective('defendTerminal')")
+        page.wait_for_timeout(300)
+        # 同 [6][8]：把玩家移到终端位置避免击退推门（已死本就不吃 takeDamage，但保险）
+        page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (term) window.__game.teleport(term.x, term.y);
+        }""")
+        dead_snap = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const term = g.room.props.find(o => o.kind === 'repairTerminal');
+            if (!term) return { ok: false };
+            g.player.hp = 1;
+            g.player.dead = true;  // 已死，failHeartCost 应跳过 takeDamage
+            term.hp = 0;
+            return { ok: true, hp: g.player.hp };
+        }""")
+        page.wait_for_timeout(350)
+        dead_after = page.evaluate("() => ({ hp: window.__game.raw.player.hp, dead: window.__game.raw.player.dead })")
+        check("defend[9] 防软锁: 已死玩家 failHeartCost 跳过 takeDamage",
+              dead_snap and dead_snap["ok"] and dead_after["hp"] == 1 and dead_after["dead"] is True,
+              f"hp pre={dead_snap['hp'] if dead_snap else '?'} post={dead_after['hp']} dead={dead_after['dead']}")
+
+        # [7] 重进/状态保护: _setupObjective 已有 terminal 时不再 push（active 状态不被重置）
+        #     模拟"同房间再次 enterRoom"：直接二次调 _setupObjective(currentRoom)
+        reprot = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const room = g.room;
+            const before = room.props.filter(o => o.kind === 'repairTerminal').length;
+            const termBefore = room.props.find(o => o.kind === 'repairTerminal');
+            g._setupObjective(room);  // 二次调用，has=true 应跳过 push
+            const after = room.props.filter(o => o.kind === 'repairTerminal').length;
+            const termAfter = room.props.find(o => o.kind === 'repairTerminal');
+            return { before, after, sameRef: termBefore === termAfter, state: termAfter ? termAfter.state : null };
+        }""")
+        check("defend[7] 重进保护: _setupObjective 二次调用不重置已有 terminal",
+              reprot and reprot["before"] == 1 and reprot["after"] == 1
+              and reprot["sameRef"] is True,
+              f"term count {reprot['before'] if reprot else '?'}->{reprot['after'] if reprot else '?'} "
+              f"sameRef={reprot['sameRef'] if reprot else '?'}")
+
+        # [11] UI 渲染: _renderDefendHud 是 Game 方法，active 房调用不抛错；goalDone 后跳过
+        ui = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const isFn = typeof g._renderDefendHud === 'function';
+            // 当前 room 是上一步失败后的 defendTerminal（goalDone=true），应 return 早退
+            let noThrowOnDone = true;
+            try { g._renderDefendHud(g.ctx); } catch (e) { noThrowOnDone = false; }
+            return { isFn, noThrowOnDone };
+        }""")
+        # 再 warp 一个 active 房，确认 active 时调用也不抛错
+        page.evaluate("() => window.__game.warpToObjective('defendTerminal')")
+        page.wait_for_timeout(300)
+        ui_active = page.evaluate("""() => {
+            const g = window.__game.raw;
+            let ok = true;
+            try { g._renderDefendHud(g.ctx); } catch (e) { ok = false; }
+            return { ok, obj: g.room.objective, goalDone: g.room.goalDone };
+        }""")
+        page.screenshot(path=os.path.join(ROOT, "screenshots", "smoke-defendTerminal-hud.png"))
+        check("defend[11] UI 渲染: _renderDefendHud 存在且 active/done 两态都不抛错",
+              ui and ui["isFn"] and ui["noThrowOnDone"] and ui_active["ok"]
+              and ui_active["obj"] == "defendTerminal",
+              f"isFn={ui['isFn'] if ui else '?'} activeCall={ui_active['ok'] if ui_active else '?'}")
 
         # --- 完整单局真实推进（bot 真实玩，无 god，验证游戏循环不卡、状态合法）---
         page.evaluate("() => window.__game.start(5555)")

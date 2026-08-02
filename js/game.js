@@ -142,9 +142,10 @@ class Game {
         atkCd: 0,                                  // per-attacker contact tick timer
         spawnCd: def.spawnInterval, state: 'active', drawRef: def.draw,
       });
-      // Mark spawnCd so the first defender spawns quickly after room enter, not
-      // after a full spawnInterval of silence.
-      if (isDefend) room.props[room.props.length - 1].spawnCd = 0.4;
+      // Mark spawnCd so the first guardian spawns quickly after room enter, not
+      // after a full spawnInterval of silence. Both objective kinds spawn
+      // guardians now (defendTerminal attackers + restorePower interference).
+      if (isDefend || def.kind === 'powerTerminal') room.props[room.props.length - 1].spawnCd = 0.4;
     }
     room.goalDone = room.goalDone || false;
     if (!room.bannerShown) {
@@ -154,8 +155,11 @@ class Game {
   }
 
   /* Metro: per-frame objective room tick.
-     - restorePower (powerTerminal): terminal.progress fills while the player
-       stands near it and no enemies are present; fills to 1 → goalDone.
+     - restorePower (powerTerminal): progress fills while the player stands
+       near the terminal (4s to full). spawnInterval/maxGuardians drive
+       shadowPassenger interference waves so the player has to peel attackers
+       off — contacting guardians rewind progress 5% per METRO_TERM_ATK_CD,
+       but never fail (room unlocks only on success).
      - defendTerminal (repairTerminal): goalDone is reached by kill count
        (handled in killEnemy → _registerDefendKill). This tick only spawns
        attackers on spawnInterval and applies their contact damage to the
@@ -176,7 +180,33 @@ class Game {
     const near = (dpx * dpx + dpy * dpy) < (term.r + 60) * (term.r + 60);
 
     if (def.kind === 'powerTerminal') {
-      if (near && this.enemies.length === 0) term.progress = Math.min(1, (term.progress || 0) + dt / Math.max(0.0001, def.required));
+      // T13-impl #d2a773f6: charge while the player stands near, regardless of
+      // enemies. spawnInterval/maxGuardians drive shadowPassenger interference
+      // waves (shared _pickObjectiveGuardian with defend) so the player has to
+      // peel attackers off the terminal — contacting guardians rewind progress
+      // (no fail; T14 a112f79 closed leave-room-while-active, so the player
+      // must always be able to drive progress back up to avoid a soft-lock).
+      if (near) term.progress = Math.min(1, (term.progress || 0) + dt / Math.max(0.0001, def.required));
+      term.spawnCd = (term.spawnCd || 0) - dt;
+      if (term.spawnCd <= 0 && this.enemies.length < (def.maxGuardians || 3)) {
+        term.spawnCd = def.spawnInterval || 1.5;
+        const g = this._pickObjectiveGuardian();
+        if (g) {
+          const e = this.spawnEnemy(g, term.x + (Math.random() - 0.5) * 200, term.y - 180);
+          e.targetTerminal = term;
+        }
+      }
+      for (const e of this.enemies) {
+        if (!e.targetTerminal || e.targetTerminal !== term) continue;
+        const dd = (e.x - term.x) ** 2 + (e.y - term.y) ** 2;
+        if (dd < (term.r + e.r + 6) ** 2) {
+          e.atkCd = (e.atkCd || 0) - dt;
+          if (e.atkCd <= 0) {
+            e.atkCd = METRO_TERM_ATK_CD;
+            term.progress = Math.max(0, (term.progress || 0) - 0.05);
+          }
+        }
+      }
       if (term.progress >= 1) this._completeObjective(term, true);
     } else if (def.kind === 'repairTerminal') {
       // spawn attacker waves up to the concurrent cap
@@ -1178,6 +1208,7 @@ class Game {
     }
 
     this._renderDefendHud(ctx);
+    this._renderRestorePowerHud(ctx);
 
     drawVignette(ctx, T);
     drawGrain(ctx, 0.045);
@@ -1226,6 +1257,46 @@ class Game {
     ctx.textAlign = 'center';
     ctx.fillStyle = dim;
     ctx.fillText(`guardians ${guardsLive}/${def.maxGuardians || 4}`, VIEW_W / 2, by + barH + 16);
+    ctx.restore();
+  }
+
+  /* restorePower HUD overlay: progress charge bar + ETA + interference count.
+     Mirrors _renderDefendHud geometry so the two objective kinds read as
+     siblings, but the bar is the player's charge (fills near the terminal)
+     instead of the terminal's hp. Amber accent matches the powerTerminal
+     body (METRO_WARM.lamp) rather than defendTerminal's teal. */
+  _renderRestorePowerHud(ctx) {
+    if (this.room.objective !== 'restorePower' || this.room.goalDone) return;
+    const term = (this.room.props || []).find(pr => pr.kind === 'powerTerminal' && pr.state === 'active');
+    if (!term) return;
+    const def = OBJECTIVE_DEFS.restorePower || {};
+    const guardsLive = this.enemies.filter(e => e.targetTerminal && e.targetTerminal === term).length;
+    const progress = Math.max(0, Math.min(1, term.progress || 0));
+    const required = def.required || 4;
+    const remain = Math.max(0, required * (1 - progress));
+    const ink = (HUD_P && HUD_P.ink) || '#f0e6c8';
+    const dim = (HUD_P && HUD_P.dim) || 'rgba(220,208,170,0.72)';
+    const accent = '#ffce4a';
+    const barW = 220, barH = 10;
+    const bx = VIEW_W / 2 - barW / 2, by = IN_Y0 + 22;
+    ctx.save();
+    ctx.fillStyle = 'rgba(18,14,8,0.55)';
+    ctx.fillRect(bx - 14, by - 22, barW + 28, barH + 36);
+    ctx.font = 'bold 14px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = dim; ctx.fillText('RESTORE POWER', bx, by - 8);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = ink;
+    ctx.fillText(`${remain.toFixed(1)}s left`, bx + barW, by - 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(bx, by, barW, barH);
+    ctx.fillStyle = accent;
+    ctx.fillRect(bx, by, barW * progress, barH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, barW - 1, barH - 1);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = dim;
+    ctx.fillText(`interference ${guardsLive}/${def.maxGuardians || 3}`, VIEW_W / 2, by + barH + 16);
     ctx.restore();
   }
 

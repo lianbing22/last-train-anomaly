@@ -529,7 +529,12 @@ function populateFloor(plan, rng) {
         room.props.push({
           kind: def.kind, x: VIEW_W / 2, y: VIEW_H / 2 - 30, r: 24, solid: false,
           progress: 0, timeLeft: def.timeLimit, hp: def.terminalHp, maxHp: def.terminalHp,
-          spawnCd: def.spawnInterval, state: 'active', drawRef: def.draw,
+          // spawnCd starts at the fast first-spawn delay (0.4s) so the player
+          // gets interference pressure immediately on room enter — matches the
+          // override in _setupObjective for the warpToObjective path. spawnCd
+          // only ticks while the player is IN this room (_updateObjective),
+          // so pre-placing it here is safe.
+          spawnCd: 0.4, state: 'active', drawRef: def.draw,
         });
       }
     }

@@ -128,27 +128,83 @@ def main():
               f"damage={stats['damage']:.1f} fireRate={stats['fireRate']:.2f}")
         page.screenshot(path=os.path.join(ROOT, "screenshots", "smoke-allitems.png"))
 
-        # --- objective 房 L1 restorePower 完整流程（powerTerminal 充能→完成→anomaly -10）---
+        # === restorePower 全路径验证（T13-impl #d2a773f6，4 项）===
+        # 调试接口仅用于"放置到目标房"（warpToObjective 调真实 enterRoom + _setupObjective）；
+        # 充能/spawn/接触倒退全部走真实游戏代码路径（spawnEnemy → _updateObjective）。
+        # 新机制：充能期间刷 shadowPassenger 干扰者（≤maxGuardians=3），玩家在终端
+        # 范围内 progress 持续增长；干扰者接触终端让 progress 倒退 5%（无主动 fail）。
+
+        # [1] 初始态：进入 restorePower 房不会首帧完成
         page.evaluate("() => window.__game.start(20260730)")
         page.wait_for_timeout(200)
         lal0 = page.evaluate("() => window.__game.getAnomalyLevel()")
         page.evaluate("() => window.__game.warpToObjective('restorePower')")
-        page.wait_for_timeout(250)
+        page.wait_for_timeout(300)
         g0 = page.evaluate("() => window.__game.getGoalState()")
+        init_ok = (g0 and g0["kind"] == "powerTerminal"
+                   and g0["goalDone"] is False and g0["state"] == "active"
+                   and g0["progress"] < 1)
+        check("restore[1] 初始态: 进入不首帧完成(progress=0, state=active)",
+              init_ok,
+              f"progress={g0['progress'] if g0 else '?'}")
+
+        # [2] 充能期间有干扰者压力但 progress 推进（战斗张力核心）
         page.evaluate("""() => {
-            window.__game.clearEnemies();
             const t = window.__game.raw.room.props.find(o => o.kind === 'powerTerminal');
-            if (t) window.__game.teleport(t.x, t.y);  // 站到终端充能范围
+            if (t) window.__game.teleport(t.x, t.y);
         }""")
-        page.wait_for_timeout(5500)  # OBJECTIVE_DEFS.powerTerminal.required = 4s
+        page.wait_for_timeout(800)  # spawnCd=0.4 后首个干扰者刷出 + 充能 ~0.4s
+        mid = page.evaluate("""() => {
+            const g = window.__game.raw;
+            const t = g.room.props.find(o => o.kind === 'powerTerminal');
+            return { enemies: g.enemies.length, progress: t ? t.progress : -1 };
+        }""")
+        check("restore[2] 充能期间有干扰者压力(enemies>0)但 progress 推进",
+              mid["enemies"] > 0 and mid["progress"] > 0.01,
+              f"enemies={mid['enemies']} progress={mid['progress']:.3f}")
+
+        # [3] 干扰者接触终端时 progress 倒退（无 fail — room 仍可推进到 done）
+        # 玩家离开终端充能范围（near=false → progress 不再增长），干扰者贴终端
+        # 至少触发一次 5% 倒退；这样净 progress 下降，证明接触惩罚生效。
+        before = mid["progress"]
+        page.evaluate("""() => {
+            const g = window.__game.raw;
+            const t = g.room.props.find(o => o.kind === 'powerTerminal');
+            if (t) {
+                // 玩家远离终端（>term.r+60=84 充能阈值），停止充能
+                g.player.x = t.x - 220; g.player.y = t.y;
+                g.player.vx = 0; g.player.vy = 0;
+                // 干扰者贴到终端 + atkCd=0 立即触发倒退
+                for (const e of g.enemies) { e.x = t.x; e.y = t.y; e.atkCd = 0; }
+            }
+        }""")
+        page.wait_for_timeout(900)  # >1 个 METRO_TERM_ATK_CD(0.7)，至少一次倒退
+        after = page.evaluate("""() => {
+            const t = window.__game.raw.room.props.find(o => o.kind === 'powerTerminal');
+            return t ? t.progress : -1;
+        }""")
+        check("restore[3] 干扰者接触终端时 progress 倒退(无 fail)",
+              after < before and after >= 0,
+              f"progress {before:.3f}->{after:.3f}")
+
+        # [4] 清掉干扰者后, 4s 充满 progress=1, goalDone, anomaly -10
+        # 玩家回到终端充能范围 + 反复 clearEnemies（防新刷干扰者打断），progress 累计到 1
+        page.evaluate("""() => {
+            const t = window.__game.raw.room.props.find(o => o.kind === 'powerTerminal');
+            if (t) window.__game.teleport(t.x, t.y);
+        }""")
+        page.evaluate("() => window.__game.clearEnemies()")
+        for _ in range(8):
+            page.evaluate("() => window.__game.clearEnemies()")
+            page.wait_for_timeout(600)
         g1 = page.evaluate("() => window.__game.getGoalState()")
         lal1 = page.evaluate("() => window.__game.getAnomalyLevel()")
         expected_lal = max(0, lal0 - 10)
-        check("objective restorePower 流程(progress→done, anomaly -10)",
-              g0 and g0["progress"] < 1 and g1 and g1["goalDone"]
+        check("restore[4] 4s 充满 progress=1, goalDone, anomaly -10",
+              g1 and g1["goalDone"] and g1["state"] == "done"
               and g1["progress"] >= 1 and lal1 == expected_lal,
-              f"progress {g0['progress'] if g0 else '?'}→{g1['progress'] if g1 else '?'}  "
-              f"LAL {lal0}->{lal1}(exp {expected_lal})")
+              f"progress→{g1['progress'] if g1 else '?'} LAL {lal0}->{lal1}(exp {expected_lal})")
+
 
         # === defendTerminal 全路径验证（T6 #f5a24748，11 项 user 复核）===
         # 调试接口仅用于"放置到目标房"（warpToObjective 调真实 enterRoom + _setupObjective）；

@@ -282,10 +282,11 @@ class Game {
     if (opp === 'right') { p.x = IN_X1 - inset; p.y = entry.y; }
     p.vx = p.vy = 0;
 
-    const leavingRoom = this.room;
+    // T14·不可达规则清理: 原"未完成目标离房 +8 LAL"是死代码 — tryDoor 只
+    // 对 door.open=true 的门调 goThrough, refreshDoors 把 door.open 绑定
+    // r.cleared, isRoomCleared 对有 objective 的房间把 cleared 等价 goalDone,
+    // 所以 r.objective && !r.goalDone 时门永远锁, 玩家无法离房, 判定永不成立.
     this.enterRoom(door.to, opp);
-    // METRO-002 §2.2: skipping an unfinished objective room raises LAL
-    if (leavingRoom.objective && !leavingRoom.goalDone) this.anomalyLevel = Math.min(100, this.anomalyLevel + 8);
     this.trans = { dir, k: 0, dur: 0.3 };
     this.state = STATE.TRANS;
     Sfx.door();
@@ -549,8 +550,8 @@ class Game {
       this.confine(e, e.flying);
       updateSegs(e);
       // Contact damage. A boss's body only hurts while it is actually throwing
-      // itself around — standing next to an idling Monstro is survivable, the
-      // danger is his hop and his slam, both of which are telegraphed.
+      // itself around — standing next to an idling pressure-tank boss is survivable, the
+      // danger is its hop and its slam, both of which are telegraphed.
       // `e.aggro` is what the newer bosses set; the original two are still
       // driven off their state names.
       const bossAggro = e.boss
@@ -1123,7 +1124,7 @@ class Game {
       if (e.dead) continue;
       items.push({ y: e.y + (e.boss ? 40 : 0), f: () => {
         if (e.boss && e.shadowMark) {
-          // landing marker for Monstro's slam
+          // landing marker for the boss slam telegraph
           ctx.strokeStyle = 'rgba(255,80,80,0.75)'; ctx.lineWidth = 4;
           ctx.setLineDash([10, 8]);
           ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 20, 0, TAU); ctx.stroke();
@@ -1548,7 +1549,7 @@ class Game {
     ctx.strokeStyle = '#3a2c1a'; ctx.lineWidth = 8;
     roundRect(ctx, dx - 62, dy - 150, 124, 152, 60); ctx.stroke();
 
-    // Isaac himself, oversized, crying on the floor
+    // 处置员倒影（通关画面放大渲染，原 drawPlayer 复用）
     ctx.save();
     ctx.translate(VIEW_W / 2, 296);
     ctx.scale(2.85, 2.85);

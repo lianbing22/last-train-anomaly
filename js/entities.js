@@ -2124,12 +2124,18 @@ const ENEMY_DEFS = {
 
   /* --- METRO BOSS: gateArray — station/gate boss (isaac/mom/satan family).
        noScale:true → hp stays at METRO_GATE_HP (1200) regardless of level.
+       T12 (#ac61d583·选项 D): teachingLevels 下 hp 降档到 teachingHp=180（教学节奏）。
        Three phases by hp fraction; core is only vulnerable during a timer-driven
        weak window (every METRO_GATE_WEAK_INTERVAL, lasts METRO_GATE_WEAK_WINDOW). --- */
   gateArray: {
     r: 50, hp: METRO_GATE_HP, contact: 0, flying: false, speed: 0,
     draw: 'drawMetroGateArrayBoss', gore: '#5a5a6a',
     boss: true, name: '门阵列 GATE ARRAY', noScale: true,
+    // T12 (#ac61d583·选项 D)：教学层 hp 降档。L1/L2 站台层是教学场景，bot/玩家 DPS≈7-10
+    // 时 1200hp 数值上不可击杀（探针 seed 1000/1308 t=112.7s/135.7s 死亡、bosses=0）；
+    // 保留 noScale 契约，仅在教学层降档到 180hp（≈22s 击杀）。L10/L13 仍 METRO_GATE_HP=1200（C2 精神）。
+    teachingLevels: [1, 2],
+    teachingHp: 180,
     init(e) {
       e.state = 'idle'; e.st = 1.0; e.phase = 1;
       e.weakT = METRO_GATE_WEAK_INTERVAL; e.weak = false; e.weakWindow = 0;
@@ -2267,17 +2273,22 @@ function spawnEnemyObj(type, x, y, level) {
   // the Basement and the Chest, so health has to compound too; linear scaling
   // left the late bosses dying in five seconds. The exponents below were
   // fitted to that measured DPS curve (see test/calibrate.py), not guessed.
-  // Metro: def.noScale bypasses level scaling entirely (gateArray is an L13
-  // single-floor boss whose hp is fixed by lead decision, see 6f479b62).
+  // Metro: def.noScale bypasses level scaling entirely (gateArray hp is fixed
+  // by lead decision, see 6f479b62). T12 (#ac61d583·选项 D): noScale 教学层 hp 降档例外
+  // — gateArray 在 L1/L2 站台层教学用 teachingHp=180，L10/L13 仍 METRO_GATE_HP=1200。
+  // noScale 契约保留（scale 仍为 1），仅在教学层用 teachingHp 替代 def.hp 作为 base。
   // METRO-002 §3.1: anomaly hp scaling — noScale (gateArray) exempt; reads LAL via __game.raw
   const _lal = (window.__game && window.__game.raw) ? (window.__game.raw.anomalyLevel || 0) : 0;
   const anomalyHpMul = def.noScale ? 1 : (1 + (_lal / 100) * 0.35);  // 满级 +35% hp
   const scale = def.noScale ? 1 : (def.boss ? Math.pow(1.28, level - 1) : Math.pow(1.24, level - 1)) * anomalyHpMul;
+  const baseHp = (def.noScale && def.teachingLevels && def.teachingLevels.includes(level) && def.teachingHp)
+               ? def.teachingHp
+               : def.hp;
   const e = {
     type, def, x, y, vx: 0, vy: 0,
     r: def.r,
-    maxHp: Math.round(def.hp * scale),
-    hp: Math.round(def.hp * scale),
+    maxHp: Math.round(baseHp * scale),
+    hp: Math.round(baseHp * scale),
     spd: def.speed * (def.boss ? 1 : 1 + (level - 1) * 0.045),
     // From the Womb down, even chip damage costs a full heart.
     contact: def.contact + (!def.boss && level >= 9 ? 1 : 0),

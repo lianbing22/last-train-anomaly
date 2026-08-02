@@ -91,8 +91,9 @@
 **Lead 决策（6f479b62 §一 / C2 裁定）**：L13 零点换乘站专属 Boss（单层不跨层），hp=1200 静态，`noScale:true` 豁免 `1.28^(lv-1)` 缩放。draw = `drawMetroGateArrayBoss`（DEV-003）。
 
 ### 4.1 总体数值
-- r=70（monstro 76），总 hp=1200（静态），contact=2，flying=false，speed=0，居中。
-- **有效 hp = 字面 hp = 1200**（C2 订正 #d958d74c）：DEV-002 onHit 改「核心始终可伤 + 阶段三弱点窗口 ×2.5」后，前两阶段也吃满伤害，**实际有效 hp = 字面 hp**。C1「有效 hp≈144」基于旧 coreInvuln 机制（核心仅弱点窗口可伤）已失效。L13 收尾 Boss，25 件满载玩家 DPS≈85 → 战斗 ~12-14s，三阶段各 ~4-5s（gateCrush/ticketBarrage/corridorLock 均能展开）。
+- r=70（monstro 76），contact=2，flying=false，speed=0，居中。
+- **hp 双值（T12 #ac61d583·选项 D）**：教学层 L1/L2（站台层）= **180hp**（`teachingHp`，bot/玩家 DPS≈7-10 → ~22s 击杀，教学节奏）；boss 层 L10/L13 = **1200hp**（`METRO_GATE_HP`，C2 裁定精神保留）。`noScale:true` 契约不变（scale 仍为 1），仅 hp 在教学层降档；spawnEnemyObj 用 `teachingLevels.includes(level)` 选择 base hp。
+- **有效 hp = 字面 hp**（C2 订正 #d958d74c）：DEV-002 onHit 改「核心始终可伤 + 阶段三弱点窗口 ×2.5」后，前两阶段也吃满伤害，**实际有效 hp = 字面 hp**。C1「有效 hp≈144」基于旧 coreInvuln 机制（核心仅弱点窗口可伤）已失效。L13 收尾 Boss，25 件满载玩家 DPS≈85 → 战斗 ~12-14s，三阶段各 ~4-5s（gateCrush/ticketBarrage/corridorLock 均能展开）。
 
 ### 4.2 三阶段技能与切换阈值
 
